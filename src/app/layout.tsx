@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Torque Garage | إدارة الورشة",
-  description: "إدارة قطع الغيار وحركات المخزون لورشتك، في مساحة عمل واحدة.",
-  applicationName: "Torque Garage",
+  title: "GHAYARI | منصة قطع غيار السيارات",
+  description: "غياري — منصة ذكية للبحث عن قطع غيار السيارات ومقارنة عروض الموردين وإدارة المخزون.",
+  applicationName: "GHAYARI",
 };
 
 export const viewport: Viewport = {
