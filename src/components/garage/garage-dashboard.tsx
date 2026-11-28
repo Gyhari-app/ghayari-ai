@@ -159,7 +159,7 @@ export function GarageDashboard({ user }: { user: User }) {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>مساحة الورشة</span><ChevronLeft size={12} aria-hidden="true" /><strong>{sectionTitle}</strong></div>
-          <div className="mobile-brand"><div className="brand-mark"><Cog size={17} aria-hidden="true" /></div><div className="brand-name">TORQUE</div></div>
+          <div className="mobile-brand"><div className="brand-mark"><Cog size={17} aria-hidden="true" /></div><div className="brand-name">GHAYARI</div></div>
           <div className="top-actions">
             <div className="connection-pill"><span className="connection-dot" /> قاعدة بيانات آمنة</div>
             <button className="secondary-button" onClick={() => setMovementDialogOpen(true)} disabled={!products.length}><ArrowDownToLine aria-hidden="true" /> حركة مخزون</button>
