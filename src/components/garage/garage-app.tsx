@@ -29,7 +29,7 @@ export function GarageApp() {
   }, [mutate]);
 
   if (isLoading) {
-    return <div className="loading-screen"><div><div className="loading-mark">TG</div>جارٍ تجهيز مساحة الورشة…</div></div>;
+    return <div className="loading-screen"><div><div className="loading-mark">GY</div>جارٍ تجهيز غياري…</div></div>;
   }
 
   if (!user) return <AuthPanel />;
