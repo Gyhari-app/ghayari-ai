@@ -15,7 +15,8 @@ function friendlyAuthError(message: string) {
   return "تعذر إكمال الطلب الآن. تحقق من البيانات وحاول مرة أخرى.";
 }
 
-export function AuthPanel() {\n  const router = useRouter();
+export function AuthPanel() {
+  const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
