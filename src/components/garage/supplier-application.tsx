@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { ArrowLeft, Building2, CheckCircle2, ShieldCheck } from "lucide-react";
 
@@ -38,7 +39,7 @@ export function SupplierApplication() {
   }
 
   return <main className="supplier-page" dir="rtl">
-    <header className="supplier-header"><a href="/" className="supplier-brand"><span>غ</span><b>غياري</b></a><a href="/">العودة إلى السوق <ArrowLeft size={15}/></a></header>
+    <header className="supplier-header"><Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link><Link href="/">العودة إلى السوق <ArrowLeft size={15}/></Link></header>
     <section className="supplier-hero"><span className="supplier-kicker"><Building2 size={15}/> بوابة الموردين والمتاجر</span><h1>خلّ تجارتك أقرب<br/><em>لعملاء أكثر.</em></h1><p>قدّم طلب الانضمام إلى شبكة غياري. نراجع بيانات نشاطك قبل تفعيل حساب المورد لحماية المشترين والبائعين.</p><div className="supplier-benefits"><span><CheckCircle2/> الوصول إلى عملاء السوق</span><span><CheckCircle2/> إدارة عروضك ومخزونك</span><span><ShieldCheck/> توثيق ومراجعة الحساب</span></div></section>
     <section className="supplier-form-card"><div className="supplier-form-heading"><span>ابدأ طلب الانضمام</span><h2>بيانات نشاطك التجاري</h2><p>املأ البيانات الأساسية، وستبقى حالة الطلب قيد المراجعة حتى موافقة فريق غياري.</p></div>
       {message && <div className={success?"supplier-success":"supplier-message"}>{message}</div>}
