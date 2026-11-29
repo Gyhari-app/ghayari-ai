@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
 import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
@@ -11,6 +12,9 @@ type Offer = { id: string; product_id: string; price: number | null; currency_co
 type Catalog = { categories: Category[]; products: Product[]; offers: Offer[] };
 
 const supabase = createClient();
+const EMPTY_CATEGORIES: Category[] = [];
+const EMPTY_PRODUCTS: Product[] = [];
+const EMPTY_OFFERS: Offer[] = [];
 const money = (value: number) => new Intl.NumberFormat("ar-AE", { style: "currency", currency: "AED", maximumFractionDigits: 0 }).format(value);
 export function MarketplaceApp() {
   const [query, setQuery] = useState("");
@@ -34,9 +38,9 @@ export function MarketplaceApp() {
     return { categories: categoriesResult.data ?? [], products: productsResult.data ?? [], offers: offersResult.data ?? [] };
   }, { revalidateOnFocus: true });
 
-  const categories = data?.categories ?? [];
-  const products = data?.products ?? [];
-  const offers = data?.offers ?? [];
+  const categories = data?.categories ?? EMPTY_CATEGORIES;
+  const products = data?.products ?? EMPTY_PRODUCTS;
+  const offers = data?.offers ?? EMPTY_OFFERS;
   const filtered = useMemo(() => products.filter((p) => {
     const q = query.trim().toLocaleLowerCase();
     const text = [p.title, p.title_ar, p.brand, p.manufacturer, p.normalized_mpn].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -107,7 +111,7 @@ export function MarketplaceApp() {
       {isLoading && <div className="gh-product-grid">{[1,2,3,4].map(n=><div className="gh-skeleton" key={n}/>)}</div>}
       {!isLoading && !error && filtered.length>0 && <div className="gh-product-grid">{filtered.map(p=>{
         const offer=offers.filter(o=>o.product_id===p.id).sort((a,b)=>(a.price??Infinity)-(b.price??Infinity))[0];
-        return <article className="gh-product-card" key={p.id}><div className="gh-product-image">{p.image_url ? <img src={p.image_url} alt={p.title_ar||p.title}/> : <div className="gh-part-placeholder"><Wrench size={34}/><span>GHAYARI PARTS</span></div>}<button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3>{p.title_ar||p.title}</h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
+        return <article className="gh-product-card" key={p.id}><div className="gh-product-image">{p.image_url ? <Image src={p.image_url} alt={p.title_ar||p.title} width={400} height={300} unoptimized/> : <div className="gh-part-placeholder"><Wrench size={34}/><span>GHAYARI PARTS</span></div>}<button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3>{p.title_ar||p.title}</h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
       })}</div>}
       {!isLoading && !error && filtered.length===0 && <div className="gh-empty"><div><PackageSearch size={32}/></div><h3>{products.length===0?"نعمل على تجهيز الكتالوج":"لم نعثر على نتائج مطابقة"}</h3><p>{products.length===0?"قاعدة البيانات جاهزة لاستقبال منتجات الموردين. يمكنك إرسال طلب القطعة وسنساعدك في الوصول إليها.":"جرّب رقماً أو اسماً آخر، أو أرسل طلباً خاصاً بالقطعة."}</p><button onClick={openRequest}>أرسل طلب قطعة <ArrowLeft size={15}/></button></div>}
     </section>
