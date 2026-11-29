@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
-import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, ChevronDown, CircleHelp } from "lucide-react";
+import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
 
 type Category = { id: string; slug: string; name_ar: string; name_en: string };
 type Product = { id: string; title: string; title_ar: string | null; brand: string | null; manufacturer: string | null; image_url: string | null; normalized_mpn: string | null; description: string | null; category_id: string | null };
@@ -12,8 +12,6 @@ type Catalog = { categories: Category[]; products: Product[]; offers: Offer[] };
 
 const supabase = createClient();
 const money = (value: number) => new Intl.NumberFormat("ar-AE", { style: "currency", currency: "AED", maximumFractionDigits: 0 }).format(value);
-const sampleCategories = ["المحرك", "الفرامل", "الكهرباء", "التعليق", "الهيكل", "التبريد"];
-
 export function MarketplaceApp() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -104,7 +102,7 @@ export function MarketplaceApp() {
 
     <section className="gh-catalog" id="catalog">
       <div className="gh-section-head"><div><span className="gh-eyebrow">اكتشف السوق</span><h2>ابحث عن القطعة التي تحتاجها</h2><p>كتالوج منظم يساعدك على الوصول إلى القطعة الصحيحة بسرعة.</p></div><button className="gh-outline-button" onClick={openRequest}>لم تجد قطعتك؟ <ArrowLeft size={15}/></button></div>
-      <div className="gh-catalog-tools"><div className="gh-category-list"><button className={category==="all"?"selected":""} onClick={()=>setCategory("all")}>كل القطع</button>{categories.map(c=><button key={c.id} className={category===c.id?"selected":""} onClick={()=>setCategory(c.id)}>{c.name_ar}</button>)}</div><div className="gh-filter-label"><SlidersHorizontal size={15}/> {filtered.length} نتيجة</div></div>
+      <div className="gh-catalog-tools"><div className="gh-category-list"><button className={category==="all"?"selected":""} onClick={()=>setCategory("all")}>كل المركبات</button>{categories.map(c=><button key={c.id} className={category===c.id?"selected":""} onClick={()=>setCategory(c.id)}>{c.name_ar}</button>)}</div><div className="gh-filter-label"><SlidersHorizontal size={15}/> حسب نوع المركبة · {filtered.length} نتيجة</div></div>
       {error && <div className="gh-state error">تعذر تحميل الكتالوج حالياً. حاول تحديث الصفحة بعد قليل.</div>}
       {isLoading && <div className="gh-product-grid">{[1,2,3,4].map(n=><div className="gh-skeleton" key={n}/>)}</div>}
       {!isLoading && !error && filtered.length>0 && <div className="gh-product-grid">{filtered.map(p=>{
