@@ -1,0 +1,25 @@
+name: GHAYARI quality checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/ghayari-marketplace-foundation]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: TypeScript and production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key-for-build-only
+      - name: Lint
+        run: npm run lint
