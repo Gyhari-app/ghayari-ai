@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +15,7 @@ function friendlyAuthError(message: string) {
   return "تعذر إكمال الطلب الآن. تحقق من البيانات وحاول مرة أخرى.";
 }
 
-export function AuthPanel() {
+export function AuthPanel() {\n  const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
