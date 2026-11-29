@@ -40,7 +40,7 @@ export function AuthPanel() {\n  const router = useRouter();
       });
       if (authError) setError(friendlyAuthError(authError.message));
       else if (!data.session) setNotice("أرسلنا رابط تأكيد إلى بريدك. افتحه لتفعيل حسابك، ثم ارجع إلى هنا لتسجيل الدخول.");
-      else setNotice("تم إنشاء حسابك بنجاح.");
+      else { setNotice("تم إنشاء حسابك بنجاح."); router.replace("/"); router.refresh(); }
     } else {
       const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (authError) setError(friendlyAuthError(authError.message));
