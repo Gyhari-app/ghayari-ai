@@ -102,7 +102,7 @@ export function MarketplaceApp() {
 
     <section className="gh-catalog" id="catalog">
       <div className="gh-section-head"><div><span className="gh-eyebrow">اكتشف السوق</span><h2>ابحث عن القطعة التي تحتاجها</h2><p>كتالوج منظم يساعدك على الوصول إلى القطعة الصحيحة بسرعة.</p></div><button className="gh-outline-button" onClick={openRequest}>لم تجد قطعتك؟ <ArrowLeft size={15}/></button></div>
-      <div className="gh-catalog-tools"><div className="gh-category-list"><button className={category==="all"?"selected":""} onClick={()=>setCategory("all")}>كل المركبات</button>{categories.map(c=><button key={c.id} className={category===c.id?"selected":""} onClick={()=>setCategory(c.id)}>{c.name_ar}</button>)}</div><div className="gh-filter-label"><SlidersHorizontal size={15}/> حسب نوع المركبة · {filtered.length} نتيجة</div></div>
+      <div className="gh-catalog-tools"><div className="gh-category-list"><button className={category==="all"?"selected":""} onClick={()=>setCategory("all")}>كل القطع</button>{categories.map(c=><button key={c.id} className={category===c.id?"selected":""} onClick={()=>setCategory(c.id)}>{c.name_ar}</button>)}</div><div className="gh-filter-label"><SlidersHorizontal size={15}/> حسب التصنيف · {filtered.length} نتيجة</div></div>
       {error && <div className="gh-state error">تعذر تحميل الكتالوج حالياً. حاول تحديث الصفحة بعد قليل.</div>}
       {isLoading && <div className="gh-product-grid">{[1,2,3,4].map(n=><div className="gh-skeleton" key={n}/>)}</div>}
       {!isLoading && !error && filtered.length>0 && <div className="gh-product-grid">{filtered.map(p=>{
