@@ -99,3 +99,33 @@ export function validatePhoto(file: { type: string; size: number }): { ok: true 
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: "حجم الصورة أكبر من ٥ ميغابايت" };
   return { ok: true };
 }
+
+/** Postgres length() counts code points, not UTF-16 units. */
+const charCount = (value: string) => [...value].length;
+
+/** Limits match the customer_vehicles and marketplace_part_requests checks. */
+export function validateVehicle(input: { make: string; model: string; year: string }):
+  | { ok: true; value: { make: string; model: string; year: number | null } }
+  | { ok: false; error: string } {
+  const make = input.make.replace(BIDI_MARKS, "").trim();
+  const model = input.model.replace(BIDI_MARKS, "").trim();
+  const yearText = normalizeDigits(input.year);
+  if (!make || charCount(make) > 80) return { ok: false, error: "أدخل ماركة السيارة (من حرف إلى ٨٠ حرفاً)" };
+  if (!model || charCount(model) > 80) return { ok: false, error: "أدخل موديل السيارة (من حرف إلى ٨٠ حرفاً)" };
+  if (yearText === "") return { ok: true, value: { make, model, year: null } };
+  const year = Number(yearText);
+  if (!/^\d{4}$/.test(yearText) || year < 1950 || year > 2100) return { ok: false, error: "سنة الصنع يجب أن تكون بين ١٩٥٠ و٢١٠٠" };
+  return { ok: true, value: { make, model, year } };
+}
+
+export function validatePartRequest(input: { partName: string; phone: string; notes: string }):
+  | { ok: true; value: { partName: string; phone: string; notes: string | null } }
+  | { ok: false; error: string } {
+  const partName = input.partName.replace(BIDI_MARKS, "").trim();
+  const phone = normalizeDigits(input.phone);
+  const notes = input.notes.replace(BIDI_MARKS, "").trim();
+  if (charCount(partName) < 2 || charCount(partName) > 200) return { ok: false, error: "اكتب اسم القطعة (من حرفين إلى ٢٠٠ حرف)" };
+  if (charCount(phone) < 7 || charCount(phone) > 32) return { ok: false, error: "أدخل رقم هاتف صالحاً (من ٧ إلى ٣٢ خانة)" };
+  if (charCount(notes) > 2000) return { ok: false, error: "الملاحظات طويلة جداً (الحد الأقصى ٢٠٠٠ حرف)" };
+  return { ok: true, value: { partName, phone, notes: notes || null } };
+}

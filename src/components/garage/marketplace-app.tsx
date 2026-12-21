@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
+import { RequestForm } from "@/components/garage/request-form";
 import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
 
 type Category = { id: string; slug: string; name_ar: string; name_en: string };
@@ -21,10 +23,9 @@ export function MarketplaceApp() {
   const [category, setCategory] = useState("all");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
-  const [request, setRequest] = useState({ make: "", model: "", year: "", part: "", phone: "", notes: "" });
-  const [requestMessage, setRequestMessage] = useState("");
-  const [requestBusy, setRequestBusy] = useState(false);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  // The dialog stays mounted after first use so closing it keeps what was typed.
+  const [requestUsed, setRequestUsed] = useState(false);
+  const router = useRouter();
 
   const { data, error, isLoading } = useSWR<Catalog>("ghayari-marketplace-catalog", async () => {
     const [categoriesResult, productsResult, offersResult] = await Promise.all([
@@ -47,40 +48,9 @@ export function MarketplaceApp() {
     return (!q || text.includes(q)) && (category === "all" || p.category_id === category);
   }), [products, query, category]);
 
-  async function openRequest() {
-    const { data } = await supabase.auth.getUser();
-    setUserEmail(data.user?.email ?? null);
-    setRequestMessage(data.user ? "" : "سجّل الدخول أولاً حتى نربط طلب القطعة بحسابك.");
+  function openRequest() {
+    setRequestUsed(true);
     setRequestOpen(true);
-  }
-
-  async function submitRequest(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setRequestBusy(true);
-    setRequestMessage("");
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) {
-      setRequestMessage("يلزم تسجيل الدخول قبل إرسال الطلب.");
-      setRequestBusy(false);
-      return;
-    }
-    const { error: insertError } = await supabase.from("marketplace_part_requests").insert({
-      customer_id: auth.user.id,
-      vehicle_make: request.make.trim(),
-      vehicle_model: request.model.trim(),
-      vehicle_year: request.year ? Number(request.year) : null,
-      part_name: request.part.trim(),
-      contact_phone: request.phone.trim(),
-      notes: request.notes.trim() || null,
-      service_area: "abu_dhabi",
-      fulfillment_type: "delivery"
-    });
-    setRequestBusy(false);
-    if (insertError) setRequestMessage("تعذر إرسال الطلب. تأكد من بيانات حسابك وحاول مرة أخرى.");
-    else {
-      setRequestMessage("وصل طلبك بنجاح. سيتواصل معك فريق غياري بعد مراجعته.");
-      setRequest({ make: "", model: "", year: "", part: "", phone: "", notes: "" });
-    }
   }
 
   return <main className="gh-page" dir="rtl">
@@ -97,6 +67,7 @@ export function MarketplaceApp() {
         <h1>قطعتك المناسبة،<br/><em>من أول بحث.</em></h1>
         <p>ابحث عن قطع سيارتك، قارن الخيارات، واطلبها من شبكة متاجر وموردي قطع الغيار في الإمارات.</p>
         <div className="gh-hero-search"><Search size={19}/><input value={query} onChange={e=>{setQuery(e.target.value);setCategory("all");}} placeholder="ابحث باسم القطعة أو رقم OEM أو الماركة…" aria-label="ابحث عن قطع غيار"/><button onClick={()=>document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})}>ابحث الآن</button></div>
+        <button type="button" className="gh-link-button" onClick={openRequest} style={{ minHeight: 44, marginTop: 14 }}>ايش تحتاج لسيارتك؟ <ArrowLeft size={15}/></button>
         <div className="gh-hero-points"><span><ShieldCheck size={15}/> بيانات وتوافق أوضح</span><span><Truck size={15}/> خيارات توريد محلية</span><span><ShoppingBag size={15}/> عروض متعددة</span></div>
       </div>
       <div className="gh-hero-visual"><div className="gh-orbit orbit-one"></div><div className="gh-orbit orbit-two"></div><div className="gh-car-scene"><div className="gh-car-glow"></div><div className="gh-car-shape"><div className="gh-car-window"></div><div className="gh-wheel wheel-a"></div><div className="gh-wheel wheel-b"></div></div><div className="gh-float-card card-top"><span className="gh-float-icon"><Wrench size={17}/></span><span><b>بحث برقم القطعة</b><small>OEM · MPN · بدائل</small></span></div><div className="gh-float-card card-bottom"><span className="gh-check">✓</span><span><b>توافق سيارتك أولاً</b><small>الموديل · السنة · المحرك</small></span></div></div></div>
@@ -121,6 +92,6 @@ export function MarketplaceApp() {
     <section className="gh-cta"><div><span className="gh-eyebrow">لأصحاب المتاجر والموردين</span><h2>هل تبيع قطع غيار السيارات؟<br/>انضم إلى شبكة غياري.</h2><p>وسّع وصول منتجاتك إلى عملاء ومتاجر أكثر في سوق واحد.</p></div><a className="gh-cta-button" href="/suppliers">انضم إلى شبكة غياري <ArrowLeft size={16}/></a></section>
     <footer className="gh-footer"><a className="gh-brand" href="#"><span className="gh-brand-icon"><Wrench size={19}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a><span>سوق قطع غيار السيارات في الإمارات</span><span>© {new Date().getFullYear()} GHAYARI</span></footer>
 
-    {requestOpen && <div className="gh-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setRequestOpen(false)}}><section className="gh-modal" role="dialog" aria-modal="true" aria-labelledby="request-title"><button className="gh-modal-close" onClick={()=>setRequestOpen(false)} aria-label="إغلاق"><X/></button><span className="gh-eyebrow">طلب قطعة خاصة</span><h2 id="request-title">دعنا نبحث عنها لك</h2><p className="gh-modal-lead">أدخل بيانات سيارتك والقطعة المطلوبة، وسنستقبل طلبك في غياري.</p>{userEmail ? <div className="gh-signed-in">مسجل الدخول: {userEmail}</div> : <div className="gh-login-note">يلزم تسجيل الدخول قبل إرسال الطلب. <a href="/login">تسجيل الدخول أو إنشاء حساب</a></div>}{requestMessage && <div className="gh-form-message">{requestMessage}</div>}<form onSubmit={submitRequest} className="gh-request-form"><label>ماركة السيارة<input required value={request.make} onChange={e=>setRequest({...request,make:e.target.value})} placeholder="تويوتا"/></label><label>الموديل<input required value={request.model} onChange={e=>setRequest({...request,model:e.target.value})} placeholder="لاندكروزر"/></label><label>سنة الصنع<input type="number" min="1950" max="2100" value={request.year} onChange={e=>setRequest({...request,year:e.target.value})} placeholder="2022"/></label><label>القطعة المطلوبة<input required value={request.part} onChange={e=>setRequest({...request,part:e.target.value})} placeholder="مثال: صدام أمامي"/></label><label className="full">رقم الهاتف<input required type="tel" value={request.phone} onChange={e=>setRequest({...request,phone:e.target.value})} placeholder="+971 5x xxx xxxx" dir="ltr"/></label><label className="full">ملاحظات إضافية<textarea value={request.notes} onChange={e=>setRequest({...request,notes:e.target.value})} placeholder="رقم القطعة أو تفاصيل إضافية…"/></label><button className="gh-submit" disabled={requestBusy||!userEmail}>{requestBusy?"جارٍ إرسال الطلب…":"إرسال طلب القطعة"} <ArrowLeft size={16}/></button></form></section></div>}
+    {requestUsed && <div className="gh-modal-backdrop" style={requestOpen ? undefined : { display: "none" }} onMouseDown={e=>{if(e.target===e.currentTarget)setRequestOpen(false)}}><section className="gh-modal" role="dialog" aria-modal="true" aria-labelledby="request-title"><button className="gh-modal-close" onClick={()=>setRequestOpen(false)} aria-label="إغلاق" style={{ width: 44, height: 44 }}><X/></button><span className="gh-eyebrow">طلب قطعة خاصة</span><h2 id="request-title">ايش تحتاج لسيارتك؟</h2><p className="gh-modal-lead">اختر سيارتك، اكتب القطعة، وأضف صورة إن وجدت.</p><RequestForm onSent={(id)=>router.push(`/requests/${id}`)}/></section></div>}
   </main>;
 }

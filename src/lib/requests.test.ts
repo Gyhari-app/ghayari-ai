@@ -7,7 +7,9 @@ import {
   requestStatusLabel,
   requestTimeline,
   validatePhoto,
+  validatePartRequest,
   validateReply,
+  validateVehicle,
   type Availability,
   type RequestStatus,
 } from "@/lib/requests";
@@ -204,5 +206,36 @@ describe("validatePhoto", () => {
   it("accepts jpeg, png, webp", () => {
     for (const t of ["image/jpeg", "image/png", "image/webp"]) expect(validatePhoto({ type: t, size: 1000 })).toEqual({ ok: true });
     expect(validatePhoto({ type: "image/gif", size: 1000 }).ok).toBe(false);
+  });
+});
+
+describe("validateVehicle", () => {
+  const car = { make: " تويوتا ", model: "كامري", year: "" };
+  it("trims and allows an empty year", () => {
+    expect(validateVehicle(car)).toEqual({ ok: true, value: { make: "تويوتا", model: "كامري", year: null } });
+  });
+  it("accepts Arabic digits and the year bounds", () => {
+    expect(validateVehicle({ ...car, year: "٢٠٢٢" })).toMatchObject({ ok: true, value: { year: 2022 } });
+    expect(validateVehicle({ ...car, year: "1950" }).ok).toBe(true);
+    expect(validateVehicle({ ...car, year: "2100" }).ok).toBe(true);
+  });
+  it("rejects out-of-range values", () => {
+    for (const year of ["1949", "2101", "20.5", "abc"]) expect(validateVehicle({ ...car, year }).ok).toBe(false);
+    expect(validateVehicle({ ...car, make: "  " }).ok).toBe(false);
+    expect(validateVehicle({ ...car, model: "a".repeat(81) }).ok).toBe(false);
+  });
+});
+
+describe("validatePartRequest", () => {
+  const input = { partName: "صدام", phone: "0501234567", notes: " " };
+  it("returns trimmed values with empty notes as null", () => {
+    expect(validatePartRequest(input)).toEqual({ ok: true, value: { partName: "صدام", phone: "0501234567", notes: null } });
+  });
+  it("enforces the database limits", () => {
+    expect(validatePartRequest({ ...input, partName: "a" }).ok).toBe(false);
+    expect(validatePartRequest({ ...input, partName: "a".repeat(201) }).ok).toBe(false);
+    expect(validatePartRequest({ ...input, phone: " 123456 " }).ok).toBe(false);
+    expect(validatePartRequest({ ...input, phone: "1".repeat(33) }).ok).toBe(false);
+    expect(validatePartRequest({ ...input, notes: "a".repeat(2001) }).ok).toBe(false);
   });
 });
