@@ -1,9 +1,9 @@
 # Request-first marketplace ("ايش تحتاج لسيارتك؟") — design
 
-Status: draft for approval. Nothing is built until approved.
+Status: APPROVED by owner (v1 without voice notes). Live-database migrations still need separate explicit approval.
 
 ## Intent
-Make GHAYARI as easy as sending a message. A customer says what they need (photo, voice note or text) for a saved car; real suppliers reply with offers; the customer picks one and follows a simple status timeline. No catalog browsing required.
+Make GHAYARI as easy as sending a message. A customer says what they need (photo or text) for a saved car; real suppliers reply with offers; the customer picks one and follows a simple status timeline. No catalog browsing required.
 
 Why: the business earns commission on successful sales, so the shortest path from "I need a part" to "a supplier answered me" is the product.
 
@@ -16,6 +16,7 @@ Why: the business earns commission on successful sales, so the shortest path fro
 ## Non-goals (v1)
 - Payments, payouts, commission collection (need explicit human approval; out of scope).
 - Auto-confirming fitment, VIN decoding, image/voice recognition by AI.
+- Voice notes (deferred by owner decision).
 - Live chat between customer and supplier (replies are structured offers only).
 
 ## Anti-goals
@@ -40,20 +41,20 @@ Chosen: 1.
 ## Design (v1)
 Data (all additive, RLS on, nothing renamed or dropped):
 - `customer_vehicles`: owner, make, model, year, optional VIN (text, owner-only).
-- `part_request_attachments`: request, storage path (private bucket), kind (photo | voice), owner-only plus admin.
+- `part_request_attachments`: request, storage path (private bucket), kind (photo only in v1; voice deferred), owner-only plus admin.
 - `part_request_replies`: request, supplier user, price (nullable), currency, availability_status, lead_time_hours, note, status. One reply per supplier per request.
 - Requests gain optional `vehicle_id`; status flow: open, offers_received, supplier_chosen, fulfilled, cancelled.
 - Suppliers (approved only, via existing `supplier_applications`) can read open requests without contact_phone; phone is released only to the chosen supplier.
 - Every supplier-supplied value records source and time (`retrieved_at` style) per project rules.
 
 UI:
-- Customer: home asks "ايش تحتاج لسيارتك؟"; my car; send (photo/voice/text); replies list; timeline.
+- Customer: home asks "ايش تحتاج لسيارتك؟"; my car; send (photo/text); replies list; timeline.
 - Supplier: inbox of open requests, reply form (price, availability, lead time).
 - Empty states are honest ("لا توجد عروض بعد") and clearly marked demo data if any is shown.
 
 ## Open items
 - Assumption (unanswered): real suppliers are not yet onboarded. Build order therefore starts with supplier onboarding + inbox, then the customer flow, so customers never hit an empty marketplace.
-- Needs your decision before building: voice notes in v1, or photo + text only (voice adds storage cost and moderation).
+- Decided: v1 has no voice notes (photo + text only). Voice is deferred.
 - Needs your approval before any live-database migration is applied.
 
 ## Build order
