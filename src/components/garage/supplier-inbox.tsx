@@ -14,6 +14,8 @@ import {
   type RequestStatus,
 } from "@/lib/requests";
 import { authUserId, contactResult, replyInsertErrorMessage, withdrawErrorMessage } from "@/lib/supplier-inbox";
+import type { RequestPhotos } from "@/lib/request-photo";
+import { PhotoStrip, PhotosUnavailable, useRequestPhotos } from "@/components/garage/request-photos";
 
 type RequestRow = {
   id: string;
@@ -89,12 +91,13 @@ function vehicleText(r: RequestRow) {
   return [r.vehicle_make, r.vehicle_model, r.vehicle_year].filter(Boolean).join(" ") || "المركبة غير محددة";
 }
 
-function RequestSummary({ r }: { r: RequestRow }) {
+function RequestSummary({ r, photos }: { r: RequestRow; photos: RequestPhotos }) {
   return (
     <div>
       <h3>{r.part_name}</h3>
       <p>{vehicleText(r)}{r.service_area ? ` · ${r.service_area}` : ""}</p>
       {r.notes && <p>{r.notes}</p>}
+      <PhotoStrip photos={photos} requestId={r.id} partName={r.part_name} />
       <small>الحالة: {requestStatusLabel[r.status] ?? r.status}</small>
     </div>
   );
@@ -157,7 +160,7 @@ function ReplyForm({ requestId, onDone, onDuplicate }: { requestId: string; onDo
   );
 }
 
-function WonCard({ r }: { r: WonRow }) {
+function WonCard({ r, photos }: { r: WonRow; photos: RequestPhotos }) {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -172,7 +175,7 @@ function WonCard({ r }: { r: WonRow }) {
 
   return (
     <article className="supplier-form-card" style={{ margin: "12px 0" }}>
-      <RequestSummary r={r} />
+      <RequestSummary r={r} photos={photos} />
       {phone
         ? <p>رقم العميل: <b dir="ltr">{phone}</b></p>
         : <button className="supplier-submit" onClick={reveal} disabled={busy} style={{ minHeight: 44 }}>{busy ? "جارٍ الجلب…" : "عرض رقم العميل"}</button>}
@@ -219,6 +222,8 @@ export function SupplierInbox() {
   const userId = auth.data;
   const inbox = useSWR(userId ? (["supplier-inbox", userId] as const) : null, loadInbox);
   const { data } = inbox;
+  const photoIds = data?.state === "approved" ? [...data.won.map((r) => r.id), ...data.open.map((r) => r.id)] : [];
+  const photos = useRequestPhotos(userId ?? "", photoIds);
   const [openForm, setOpenForm] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ requestId: string; text: string } | null>(null);
   const mutateAuth = auth.mutate;
@@ -247,9 +252,10 @@ export function SupplierInbox() {
     body = (
       <>
         {notice && !data.open.some((r) => r.id === notice.requestId) && <div className="supplier-message" role="alert">{notice.text}</div>}
+        <PhotosUnavailable photos={photos} />
         <section aria-labelledby="won-h">
           <h2 id="won-h">طلبات فزتَ بها</h2>
-          {data.won.length === 0 ? <p>لا توجد طلبات اختارك فيها العميل بعد.</p> : data.won.map((r) => <WonCard key={r.id} r={r} />)}
+          {data.won.length === 0 ? <p>لا توجد طلبات اختارك فيها العميل بعد.</p> : data.won.map((r) => <WonCard key={r.id} r={r} photos={photos} />)}
         </section>
         <section aria-labelledby="open-h">
           <h2 id="open-h">طلبات مفتوحة</h2>
@@ -257,7 +263,7 @@ export function SupplierInbox() {
             const reply = mine.get(r.id);
             return (
               <article key={r.id} className="supplier-form-card" style={{ margin: "12px 0" }}>
-                <RequestSummary r={r} />
+                <RequestSummary r={r} photos={photos} />
                 {notice?.requestId === r.id && <div className="supplier-message" role="alert">{notice.text}</div>}
                 {reply ? (
                   <div>

@@ -23,6 +23,7 @@ import {
   type ReplyStatus,
 } from "@/lib/request-detail";
 import { CustomerPage, LoadError, linkStyle } from "@/components/garage/customer-page";
+import { PhotoStrip, PhotosUnavailable, useRequestPhotos } from "@/components/garage/request-photos";
 
 type RequestRow = {
   id: string;
@@ -135,6 +136,8 @@ function CustomerDetail({ userId, requestId }: { userId: string; requestId: stri
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const choosing = useRef(false);
+  // Only once the request is known to be the caller's own (RLS enforces it too).
+  const photos = useRequestPhotos(userId, detail.data ? [detail.data.request.id] : []);
 
   async function choose(replyId: string) {
     if (choosing.current) return;
@@ -172,6 +175,8 @@ function CustomerDetail({ userId, requestId }: { userId: string; requestId: stri
       <h2>{request.part_name}</h2>
       <p>{vehicleLabel({ make: request.vehicle_make, model: request.vehicle_model, year: request.vehicle_year })}</p>
       {request.notes && <p>{request.notes}</p>}
+      <PhotoStrip photos={photos} requestId={request.id} partName={request.part_name} />
+      <PhotosUnavailable photos={photos} />
       <p><small>الحالة: {requestStatusLabel[request.status] ?? request.status}</small></p>
       <Timeline status={request.status} />
       <section aria-labelledby="replies-h">

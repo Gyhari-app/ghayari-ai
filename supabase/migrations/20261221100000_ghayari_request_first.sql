@@ -16,6 +16,11 @@
 --   * Anonymous (is_anonymous) users cannot create requests, cars, photos or
 --     replies. The anon role gets no privileges on anything created here.
 
+-- Fail fast instead of queueing behind live traffic (and blocking it) while
+-- waiting for a lock on marketplace_part_requests or storage.objects. Session
+-- level so it works with or without a wrapping transaction; reset at the end.
+set lock_timeout = '5s';
+
 -- >>> BASELINE START: public.marketplace_part_requests as it exists live --------
 -- This table was created on the live project outside the repo migrations.
 -- Every statement below is a no-op when the table already exists (live), and
@@ -151,6 +156,27 @@ $$;
 
 revoke all on function public.is_approved_supplier() from public, anon;
 grant execute on function public.is_approved_supplier() to authenticated;
+
+-- Is a given user an approved supplier right now? Customers cannot read
+-- supplier_applications, so their reply-read policy needs this definer helper.
+-- It returns only a boolean for a uuid the caller already holds.
+create or replace function public.is_supplier_approved(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.supplier_applications sa
+    where sa.user_id = p_user_id
+      and sa.status = 'approved'
+  )
+$$;
+
+revoke all on function public.is_supplier_approved(uuid) from public, anon;
+grant execute on function public.is_supplier_approved(uuid) to authenticated;
 
 -- 3. Customer vehicles ---------------------------------------------------------
 create table if not exists public.customer_vehicles (
@@ -346,10 +372,15 @@ create policy part_request_replies_read
   using (
     supplier_user_id = (select auth.uid())
     or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
-    or exists (
-      select 1 from public.marketplace_part_requests r
-      where r.id = part_request_replies.request_id
-        and r.customer_id = (select auth.uid())
+    -- The customer sees replies on own requests only while the supplier is
+    -- still approved; a revoked supplier's replies are no longer offered.
+    or (
+      exists (
+        select 1 from public.marketplace_part_requests r
+        where r.id = part_request_replies.request_id
+          and r.customer_id = (select auth.uid())
+      )
+      and public.is_supplier_approved(part_request_replies.supplier_user_id)
     )
   );
 
@@ -457,6 +488,37 @@ create trigger part_request_replies_mark_request
   after insert on public.part_request_replies
   for each row execute function public.part_request_replies_mark_request();
 
+-- Withdrawing the last live ('sent') reply returns offers_received to open, so
+-- the customer is not told offers arrived when none are left.
+create or replace function public.part_request_replies_unmark_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.status = 'sent' and new.status = 'withdrawn' then
+    update public.marketplace_part_requests r
+    set status = 'open'
+    where r.id = new.request_id
+      and r.status = 'offers_received'
+      and not exists (
+        select 1 from public.part_request_replies rp
+        where rp.request_id = new.request_id
+          and rp.status = 'sent'
+      );
+  end if;
+  return new;
+end
+$$;
+
+revoke all on function public.part_request_replies_unmark_request() from public, anon, authenticated;
+
+drop trigger if exists part_request_replies_unmark_request on public.part_request_replies;
+create trigger part_request_replies_unmark_request
+  after update of status on public.part_request_replies
+  for each row execute function public.part_request_replies_unmark_request();
+
 -- 8. RPC: customer chooses one reply -------------------------------------------
 create or replace function public.choose_reply(p_reply_id uuid)
 returns void
@@ -469,6 +531,7 @@ declare
   _request_id uuid;
   _request_status text;
   _reply_status text;
+  _supplier_id uuid;
 begin
   if _uid is null
      or coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) then
@@ -499,12 +562,17 @@ begin
       using errcode = '55000';
   end if;
 
-  select rp.status into _reply_status
+  select rp.status, rp.supplier_user_id into _reply_status, _supplier_id
   from public.part_request_replies rp
   where rp.id = p_reply_id and rp.request_id = _request_id
   for update;
 
   if _reply_status is distinct from 'sent' then
+    raise exception 'reply is no longer available' using errcode = 'P0002';
+  end if;
+
+  -- A supplier whose approval was revoked after replying cannot be chosen.
+  if not public.is_supplier_approved(_supplier_id) then
     raise exception 'reply is no longer available' using errcode = 'P0002';
   end if;
 
@@ -537,6 +605,8 @@ as $$
   from public.marketplace_part_requests r
   where r.id = p_request_id
     and coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) = false
+    -- a supplier whose approval was revoked gets nothing
+    and (select public.is_approved_supplier())
     and exists (
       select 1 from public.part_request_replies rp
       where rp.request_id = r.id
@@ -675,3 +745,5 @@ create policy part_request_photos_admin_read
     bucket_id = 'part-request-photos'
     and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
   );
+
+reset lock_timeout;

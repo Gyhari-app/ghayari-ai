@@ -27,7 +27,19 @@ The only existing object it replaces is the status check on
 Replies are immutable once sent: suppliers can only withdraw (`sent` ->
 `withdrawn`), enforced by the column grant (status only), the update policy and a
 trigger; `choose_reply` locks the request and reply rows and accepts only a `sent`
-reply on an `open`/`offers_received` request.
+reply on an `open`/`offers_received` request. Withdrawing the last `sent` reply
+returns the request from `offers_received` to `open` (trigger).
+
+Revoked suppliers: approval is checked at use time, not only when replying. A
+supplier whose `supplier_applications` row is no longer `approved` cannot be
+chosen (`choose_reply` raises `P0002`), gets `null` from `request_contact`, sees
+neither view, and the customer no longer sees that supplier's replies (the reply
+read policy uses the definer helper `is_supplier_approved(uuid)`, because
+customers cannot read `supplier_applications`).
+
+The migration sets `lock_timeout = '5s'` for its session and resets it at the
+end, so a live apply fails fast instead of queueing behind (and blocking) traffic
+on `marketplace_part_requests`; if it times out, re-run it at a quieter moment.
 
 After a choice, the chosen supplier sees the request (without the phone) and its
 photos through the view `supplier_won_requests` (includes `reply_id`); the phone
@@ -73,8 +85,11 @@ the cluster. It never connects to Supabase. Success ends with
 ## Running the tests on a Supabase development branch
 
 1. Create a dev branch (costs money; owner approval needed) and apply the migrations.
-2. Open the SQL editor (it runs as `postgres`) and run `tests/request_first_rls.sql`
-   without the psql `\set` lines, or with `psql` against the branch's connection string.
+2. Run `tests/request_first_rls.sql` with `psql` against the branch's connection string
+   (as `postgres`), e.g. `psql "$BRANCH_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/request_first_rls.sql`.
+   The dashboard SQL editor cannot run it: the script uses psql meta-commands
+   (`\set`, `\gset`) and psql variables (`:'c1_claims'` and others) in almost
+   every check, and these are not understood outside `psql`.
 3. The script ends with `rollback`, so it leaves no data behind.
 
 What is covered: anonymous and anonymous-claim users cannot create requests,
@@ -86,7 +101,10 @@ supplier per request; only the request owner can call `choose_reply`, and a seco
 choice is refused; a withdrawn reply cannot be chosen; photo storage policies for
 owner (insert, read, rename within own request, delete), other customer and
 suppliers (open requests; after a choice only the chosen supplier, via
-`supplier_won_requests`).
+`supplier_won_requests`). A supplier revoked after replying (and after being chosen)
+gets no phone and no requests, its replies are hidden from the customer and
+cannot be chosen. Withdrawing the last `sent` reply reopens the request;
+withdrawing one of several does not.
 
 What the local stubs cannot check: the Storage API's 5 MB and image-type limits
 (enforced by Supabase Storage from the bucket settings, not by SQL), PostgREST

@@ -45,3 +45,62 @@ export async function attachPhoto(
     return false;
   }
 }
+
+/** Signed photo links last this long; the viewers refresh them before they expire. */
+export const PHOTO_URL_SECONDS = 600;
+
+export type RequestPhoto = { path: string; url: string };
+/** failed: the lookup as a whole failed. failedRequests: requests with at least one photo that could not be signed. */
+export type RequestPhotos = { byRequest: Record<string, RequestPhoto[]>; failed: boolean; failedRequests: string[] };
+
+export type PhotoReadClient = {
+  from(table: "part_request_attachments"): {
+    select(columns: "request_id,storage_path"): {
+      in(column: "request_id", values: string[]): PromiseLike<{
+        data: { request_id: string; storage_path: string }[] | null;
+        error: unknown;
+      }>;
+    };
+  };
+  storage: {
+    from(bucket: string): {
+      createSignedUrls(paths: string[], expiresIn: number): PromiseLike<{
+        data: { path: string | null; signedUrl: string | null; error: string | null }[] | null;
+        error: unknown;
+      }>;
+    };
+  };
+};
+
+/**
+ * Short-lived signed links for the photos of the given requests, from the private
+ * bucket. RLS and the storage policies decide which rows and objects the caller
+ * may see; nothing here is public. Never throws: failures are reported so the
+ * page can say so quietly and still show the rest.
+ */
+export async function loadRequestPhotos(client: PhotoReadClient, requestIds: string[]): Promise<RequestPhotos> {
+  const byRequest: Record<string, RequestPhoto[]> = {};
+  const whole = (failed: boolean): RequestPhotos => ({ byRequest, failed, failedRequests: [] });
+  if (requestIds.length === 0) return whole(false);
+  try {
+    const rows = await client.from("part_request_attachments").select("request_id,storage_path").in("request_id", requestIds);
+    if (rows.error) return whole(true);
+    const list = rows.data ?? [];
+    if (list.length === 0) return whole(false);
+    const signed = await client.storage.from(BUCKET).createSignedUrls(list.map((r) => r.storage_path), PHOTO_URL_SECONDS);
+    if (signed.error || !signed.data) return whole(true);
+    const urls = new Map<string, string>();
+    for (const item of signed.data) {
+      if (!item.error && item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
+    }
+    const failedRequests = new Set<string>();
+    for (const row of list) {
+      const url = urls.get(row.storage_path);
+      if (!url) { failedRequests.add(row.request_id); continue; }
+      (byRequest[row.request_id] ??= []).push({ path: row.storage_path, url });
+    }
+    return { byRequest, failed: false, failedRequests: [...failedRequests] };
+  } catch {
+    return whole(true);
+  }
+}

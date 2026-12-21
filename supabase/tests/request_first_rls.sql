@@ -89,7 +89,8 @@ begin
 
   if has_function_privilege('anon', 'public.choose_reply(uuid)', 'execute')
      or has_function_privilege('anon', 'public.request_contact(uuid)', 'execute')
-     or has_function_privilege('anon', 'public.is_approved_supplier()', 'execute') then
+     or has_function_privilege('anon', 'public.is_approved_supplier()', 'execute')
+     or has_function_privilege('anon', 'public.is_supplier_approved(uuid)', 'execute') then
     raise exception 'FAIL (0): anon can execute request-first RPCs';
   end if;
 
@@ -597,10 +598,20 @@ begin
   exception when no_data_found then ok := true;
   end;
   if not ok then raise exception 'FAIL (g): withdrawn reply was chosen'; end if;
-  if (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000004') <> 'offers_received' then
-    raise exception 'FAIL (g): failed choice changed the request status';
+  raise notice 'PASS (g4) choose_reply on a withdrawn (non-sent) reply fails';
+end
+$$;
+reset role;
+
+-- Withdrawing the only (last 'sent') reply returned r4 to open, and the failed
+-- choice above did not move it.
+do $$
+begin
+  if (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000004') <> 'open' then
+    raise exception 'FAIL (withdraw): withdrawing the last sent reply left r4 at %, expected open',
+      (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000004');
   end if;
-  raise notice 'PASS (g4) choose_reply on a withdrawn (non-sent) reply fails and changes nothing';
+  raise notice 'PASS (withdraw1) withdrawing the last sent reply returns the request to open';
 end
 $$;
 reset role;
@@ -1027,6 +1038,138 @@ begin
 end
 $$;
 reset role;
+
+-- Withdrawing a reply that is not the last one keeps offers_received ---------------
+set local request.jwt.claims = :'sb_claims';
+set local role authenticated;
+do $$
+declare n int;
+begin
+  insert into public.part_request_replies (id, request_id, supplier_user_id, price, availability_status)
+  values ('20000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-000000000002',
+          'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 40, 'in_stock');
+  update public.part_request_replies set status = 'withdrawn'
+  where id = '20000000-0000-0000-0000-0000000000b2';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL (withdraw): supplier B could not withdraw own reply on r2'; end if;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000002') <> 'offers_received' then
+    raise exception 'FAIL (withdraw): r2 left offers_received although supplier A''s reply is still sent';
+  end if;
+  raise notice 'PASS (withdraw2) withdrawing one of several sent replies keeps offers_received';
+end
+$$;
+
+-- (revoke) a supplier whose approval is revoked gets nothing -----------------------
+-- sv is approved, replies to r6 and r7 (both c2's); c2 chooses the r6 reply; then
+-- an admin rejects sv.
+\set sv_claims '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","is_anonymous":false}'
+insert into auth.users (id, email, is_anonymous) values
+  ('99999999-9999-9999-9999-999999999999', 'sv@test.local', false);
+insert into public.supplier_applications
+  (user_id, business_name, contact_name, email, phone, emirate, status) values
+  ('99999999-9999-9999-9999-999999999999', 'Supplier V', 'V', 'sv@test.local', '0500000009', 'dubai', 'approved');
+insert into public.marketplace_part_requests
+  (id, customer_id, part_name, vehicle_make, vehicle_model, contact_phone) values
+  ('10000000-0000-0000-0000-000000000006', '22222222-2222-2222-2222-222222222222', 'Headlight', 'Nissan', 'Patrol', '+971500000666'),
+  ('10000000-0000-0000-0000-000000000007', '22222222-2222-2222-2222-222222222222', 'Tail light', 'Nissan', 'Patrol', '+971500000666');
+
+set local request.jwt.claims = :'sv_claims';
+set local role authenticated;
+do $$
+begin
+  insert into public.part_request_replies (id, request_id, supplier_user_id, price, availability_status)
+  values ('20000000-0000-0000-0000-0000000000f6', '10000000-0000-0000-0000-000000000006',
+          '99999999-9999-9999-9999-999999999999', 300, 'in_stock'),
+         ('20000000-0000-0000-0000-0000000000f7', '10000000-0000-0000-0000-000000000007',
+          '99999999-9999-9999-9999-999999999999', 200, 'in_stock');
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'c2_claims';
+set local role authenticated;
+do $$
+declare n int;
+begin
+  select count(*) into n from public.part_request_replies
+  where supplier_user_id = '99999999-9999-9999-9999-999999999999';
+  if n <> 2 then raise exception 'FAIL (revoke): c2 sees % replies of approved supplier V, expected 2 (setup)', n; end if;
+  perform public.choose_reply('20000000-0000-0000-0000-0000000000f6');
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'sv_claims';
+set local role authenticated;
+do $$
+begin
+  if public.request_contact('10000000-0000-0000-0000-000000000006') is distinct from '+971500000666' then
+    raise exception 'FAIL (revoke): chosen approved supplier V did not get the phone (setup)';
+  end if;
+end
+$$;
+reset role;
+
+update public.supplier_applications set status = 'rejected'
+where user_id = '99999999-9999-9999-9999-999999999999';
+
+set local request.jwt.claims = :'sv_claims';
+set local role authenticated;
+do $$
+begin
+  if public.request_contact('10000000-0000-0000-0000-000000000006') is not null then
+    raise exception 'FAIL (revoke): revoked supplier still gets the phone of a request it won';
+  end if;
+  if exists (select 1 from public.supplier_won_requests) then
+    raise exception 'FAIL (revoke): revoked supplier still sees won requests';
+  end if;
+  if exists (select 1 from public.supplier_open_requests) then
+    raise exception 'FAIL (revoke): revoked supplier still sees open requests';
+  end if;
+  raise notice 'PASS (revoke1) revoked supplier gets no phone and no requests';
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'c2_claims';
+set local role authenticated;
+do $$
+declare ok boolean := false; n int;
+begin
+  select count(*) into n from public.part_request_replies
+  where supplier_user_id = '99999999-9999-9999-9999-999999999999';
+  if n <> 0 then raise exception 'FAIL (revoke): customer still sees % replies of a revoked supplier', n; end if;
+  -- Other suppliers' replies are still shown (a2 on r2).
+  if not exists (select 1 from public.part_request_replies where id = '20000000-0000-0000-0000-0000000000a2') then
+    raise exception 'FAIL (revoke): customer lost the reply of a still-approved supplier';
+  end if;
+  raise notice 'PASS (revoke2) customer no longer sees a revoked supplier''s replies, still sees approved ones';
+
+  begin
+    perform public.choose_reply('20000000-0000-0000-0000-0000000000f7');
+  exception when no_data_found then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (revoke): customer chose the reply of a revoked supplier'; end if;
+  raise notice 'PASS (revoke3) choose_reply refuses a revoked supplier''s reply';
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.part_request_replies where id = '20000000-0000-0000-0000-0000000000f7') <> 'sent'
+     or (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000007') <> 'offers_received' then
+    raise exception 'FAIL (revoke): refused choice changed data';
+  end if;
+  raise notice 'PASS (revoke4) refused choice of a revoked supplier''s reply changed nothing';
+end
+$$;
 
 do $$ begin raise notice 'ALL RLS CHECKS PASSED'; end $$;
 
