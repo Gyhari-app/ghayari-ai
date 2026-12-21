@@ -746,4 +746,48 @@ create policy part_request_photos_admin_read
     and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
   );
 
+-- 12. AI assist daily quota ----------------------------------------------------
+-- One row per user per UTC day. No client grants and no policies: it is
+-- written only by consume_ai_quota().
+create table if not exists public.ai_assist_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  used integer not null default 0,
+  primary key (user_id, day),
+  constraint ai_assist_usage_used_check check (used >= 0)
+);
+
+alter table public.ai_assist_usage enable row level security;
+revoke all on public.ai_assist_usage from public, anon, authenticated;
+
+-- Counts one AI suggestion and returns true while the caller is under 20 for
+-- the current UTC day. The upsert is atomic: concurrent calls queue on the row
+-- and re-check the limit, so it cannot be overshot.
+create or replace function public.consume_ai_quota()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _uid uuid := (select auth.uid());
+begin
+  if _uid is null
+     or coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) then
+    return false;
+  end if;
+
+  insert into public.ai_assist_usage as u (user_id, day, used)
+  values (_uid, (now() at time zone 'utc')::date, 1)
+  on conflict (user_id, day) do update
+    set used = u.used + 1
+    where u.used < 20;
+
+  return found;
+end
+$$;
+
+revoke all on function public.consume_ai_quota() from public, anon;
+grant execute on function public.consume_ai_quota() to authenticated;
+
 reset lock_timeout;

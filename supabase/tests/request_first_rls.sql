@@ -1171,6 +1171,133 @@ begin
 end
 $$;
 
+-- (quota) AI assist: 20 suggestions per user per UTC day ------------------------
+do $$
+begin
+  if has_function_privilege('anon', 'public.consume_ai_quota()', 'execute') then
+    raise exception 'FAIL (quota): anon can execute consume_ai_quota';
+  end if;
+  if has_table_privilege('anon', 'public.ai_assist_usage', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.ai_assist_usage', 'select,insert,update,delete') then
+    raise exception 'FAIL (quota): a client role has privileges on ai_assist_usage';
+  end if;
+  if not (select relrowsecurity from pg_class where oid = 'public.ai_assist_usage'::regclass) then
+    raise exception 'FAIL (quota): RLS is off on ai_assist_usage';
+  end if;
+end
+$$;
+
+-- yesterday's exhausted quota must not count against today
+insert into public.ai_assist_usage (user_id, day, used) values
+  ('11111111-1111-1111-1111-111111111111', (now() at time zone 'utc')::date - 1, 20);
+
+set local role anon;
+do $$
+declare ok boolean := false;
+begin
+  begin
+    perform public.consume_ai_quota();
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (quota): anon role executed consume_ai_quota'; end if;
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'c1_anon_claims';
+set local role authenticated;
+do $$
+begin
+  if public.consume_ai_quota() is distinct from false then
+    raise exception 'FAIL (quota): anonymous session got quota';
+  end if;
+end
+$$;
+reset role;
+
+-- authenticated role without a user id
+set local request.jwt.claims = '{"role":"authenticated"}';
+set local role authenticated;
+do $$
+begin
+  if public.consume_ai_quota() is distinct from false then
+    raise exception 'FAIL (quota): a session without a user got quota';
+  end if;
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'c1_claims';
+set local role authenticated;
+do $$
+declare ok boolean;
+begin
+  for i in 1..20 loop
+    if public.consume_ai_quota() is distinct from true then
+      raise exception 'FAIL (quota): call % of 20 was refused', i;
+    end if;
+  end loop;
+  if public.consume_ai_quota() is distinct from false then
+    raise exception 'FAIL (quota): the 21st call was allowed';
+  end if;
+
+  ok := false;
+  begin
+    perform 1 from public.ai_assist_usage;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (quota): client read ai_assist_usage'; end if;
+
+  ok := false;
+  begin
+    insert into public.ai_assist_usage (user_id, day, used)
+    values ('11111111-1111-1111-1111-111111111111', date '2000-01-01', 0);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (quota): client inserted into ai_assist_usage'; end if;
+
+  ok := false;
+  begin
+    update public.ai_assist_usage set used = 0;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (quota): client updated ai_assist_usage'; end if;
+
+  ok := false;
+  begin
+    delete from public.ai_assist_usage;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (quota): client deleted from ai_assist_usage'; end if;
+end
+$$;
+reset role;
+
+set local request.jwt.claims = :'c2_claims';
+set local role authenticated;
+do $$
+begin
+  if public.consume_ai_quota() is distinct from true then
+    raise exception 'FAIL (quota): c2 is affected by c1''s exhausted quota';
+  end if;
+end
+$$;
+reset role;
+
+do $$
+declare _today date := (now() at time zone 'utc')::date;
+begin
+  if (select used from public.ai_assist_usage
+      where user_id = '11111111-1111-1111-1111-111111111111' and day = _today) is distinct from 20
+     or (select used from public.ai_assist_usage
+         where user_id = '22222222-2222-2222-2222-222222222222' and day = _today) is distinct from 1
+     or (select count(*) from public.ai_assist_usage) <> 3 then
+    raise exception 'FAIL (quota): stored usage is wrong';
+  end if;
+  raise notice 'PASS (quota) 20 per user per UTC day, 21st refused, anonymous/anon refused, table closed to clients';
+end
+$$;
+
 do $$ begin raise notice 'ALL RLS CHECKS PASSED'; end $$;
 
 rollback;

@@ -12,7 +12,7 @@
 |---|---|
 | `20261129090000_ghayari_supplier_marketplace.sql` | Supplier applications, commission ledger, request grants |
 | `20261129100000_ghayari_fk_performance_indexes.sql` | Foreign-key indexes |
-| `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, views `supplier_open_requests` and `supplier_won_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos` |
+| `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, views `supplier_open_requests` and `supplier_won_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos`, table `ai_assist_usage` and RPC `consume_ai_quota` |
 
 The request-first migration is additive and safe to run twice. It starts with a
 baseline `create table if not exists public.marketplace_part_requests` with the
@@ -36,6 +36,11 @@ chosen (`choose_reply` raises `P0002`), gets `null` from `request_contact`, sees
 neither view, and the customer no longer sees that supplier's replies (the reply
 read policy uses the definer helper `is_supplier_approved(uuid)`, because
 customers cannot read `supplier_applications`).
+
+AI assist quota: `consume_ai_quota()` returns `true` and counts one use while a
+signed-in, non-anonymous caller is under 20 for the current UTC day, and `false`
+otherwise. Counts live in `ai_assist_usage` (RLS on, no client grants, no
+policies), so clients can neither read nor reset them.
 
 The migration sets `lock_timeout = '5s'` for its session and resets it at the
 end, so a live apply fails fast instead of queueing behind (and blocking) traffic
@@ -104,7 +109,10 @@ suppliers (open requests; after a choice only the chosen supplier, via
 `supplier_won_requests`). A supplier revoked after replying (and after being chosen)
 gets no phone and no requests, its replies are hidden from the customer and
 cannot be chosen. Withdrawing the last `sent` reply reopens the request;
-withdrawing one of several does not.
+withdrawing one of several does not. AI quota: 20 calls succeed and the 21st is
+refused, yesterday's use does not count, anonymous sessions get `false`, the
+`anon` role cannot execute the RPC, clients cannot read or write
+`ai_assist_usage`, and one user's quota does not affect another's.
 
 What the local stubs cannot check: the Storage API's 5 MB and image-type limits
 (enforced by Supabase Storage from the bucket settings, not by SQL), PostgREST
