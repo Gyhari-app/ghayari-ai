@@ -72,7 +72,7 @@ export function validatePhoto(file: { type: string; size: number }): { ok: true 
 ### Task 4: Supplier inbox and reply
 **Files:** Create `src/app/supplier/requests/page.tsx`, `src/components/garage/supplier-inbox.tsx`; Modify `src/app/robots.ts` (disallow `/supplier`).
 **Interfaces:** Consumes: `supplier_open_requests`, `part_request_replies`, `validateReply`, `priceLabel`, `requestStatusLabel`. Produces: `export function SupplierInbox(): JSX.Element`.
-- [ ] Write failing component-free test in `requests.test.ts` is already covered; here verify manually: signed-out user sees "سجّل الدخول"; non-approved user sees "حسابك غير معتمد كمورد" with link to `/suppliers`.
+- [ ] Page states (decided here): signed-out shows "سجّل الدخول أولاً"; signed-in but not approved shows "حسابك غير معتمد كمورد بعد" with a link to `/suppliers`; approved shows the inbox. The approved check reads `supplier_applications` (own row, status `approved`).
 - [ ] Implement `SupplierInbox`: SWR load of the view; per-request reply form (price, availability select, lead time, note) using `validateReply`; insert into `part_request_replies`; on unique violation (`23505`) show "سبق أن أرسلت عرضاً لهذا الطلب".
 - [ ] Verify with lint/typecheck/build and a manual check against the dev branch with approved and pending test suppliers. Commit.
 
