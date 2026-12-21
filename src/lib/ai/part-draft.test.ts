@@ -112,7 +112,6 @@ describe("sanitizeDraft", () => {
     expect(sanitizeDraft({ partName: "مرآة", notes: 5, question: {} })).toEqual({ partName: "مرآة", notes: "", question: null });
   });
   it("removes fitment, price and stock claims", () => {
-    expect(sanitizeDraft({ partName: "فلتر متوافق مع سيارتك", notes: "" })).toBeNull();
     expect(
       sanitizeDraft({
         partName: "فلتر زيت",
@@ -120,6 +119,36 @@ describe("sanitizeDraft", () => {
         question: "This fits your car, ok?",
       }),
     ).toEqual({ partName: "فلتر زيت", notes: "لون أسود.\nمحرك 2.5 لتر", question: null });
+  });
+});
+
+describe("claim filter", () => {
+  const notes = (text: string) => sanitizeDraft({ partName: "فلتر", notes: text })!.notes;
+  const name = (text: string) => sanitizeDraft({ partName: text, notes: "" })?.partName ?? null;
+
+  it.each([
+    "مناسب لسيارتك", "يركب على كامري 2015", "ملائم لكامري", "fit for Camry", "السعر 50", "السعر 50 دراهم", "متاح الآن",
+    "تركب على كل الموديلات", "يلائم كامري", "مطابق للأصلي", "يطابق سيارتك", "مُنَاسِبـــة لسيارتك", "وبيناسب كامري",
+    "Compatible with Camry", "بسعر ممتاز", "سعره ٥٠", "AED50", "٥٠ د.إ", "متوفر لدينا", "موجود في المخزن", "In stock now",
+  ])("drops %s", (claim) => {
+    expect(notes(claim)).toBe("");
+    expect(notes(`لون أسود. ${claim}`)).toBe("لون أسود.");
+  });
+
+  it.each([
+    "القديم غير متوفر عند الوكالة", "ما عاد متوفر في السوق", "مو متاح عند الوكالة", "العميل يقول إنه متوفر في الشارقة",
+    "Not available at the dealer", "تركيب القديم مكسور", "الخدش موجود في الزاوية", "المركبة موديل 2015",
+  ])("keeps %s", (statement) => {
+    expect(notes(statement)).toBe(statement);
+  });
+
+  it("strips the claim from partName and keeps the rest", () => {
+    expect(name("فلتر مناسب لكامري")).toBe("فلتر");
+    expect(name("فلتر متوافق مع سيارتك")).toBe("فلتر");
+    expect(name("فلتر زيت - 50 درهم")).toBe("فلتر زيت");
+    expect(name("متوفر فلتر زيت")).toBe("فلتر زيت");
+    expect(name("مناسب")).toBeNull();
+    expect(name("السعر 5")).toBeNull();
   });
 });
 
@@ -181,6 +210,18 @@ describe("handlePartDraftPost", () => {
     expect(sent).not.toContain("private-name");
     expect(call.maxOutputTokens).toBeGreaterThan(0);
     expect(call.abortSignal).toBeDefined();
+    expect(call.providerOptions).toEqual({ gateway: { disallowPromptTraining: true } });
+  });
+
+  it("removes JPEG APP1 (EXIF) segments before the model sees the photo", async () => {
+    const app0 = [0xff, 0xe0, 0, 4, 1, 2];
+    const app1 = [0xff, 0xe1, 0, 6, ...Buffer.from("GPS!")];
+    const scan = [0xff, 0xda, 0, 2, 9, 0xff, 0xe1, 9, 0xff, 0xd9];
+    const s = setup();
+    await handlePartDraftPost(post(form({ photo: file([0xff, 0xd8, ...app0, ...app1, ...scan], "image/jpeg") })), s.deps);
+    const user = s.model.doGenerateCalls[0].prompt.find((m) => m.role === "user")!;
+    const part = (user.content as { type: string; data?: { data: Uint8Array } }[]).find((p) => p.type === "file")!;
+    expect([...part.data!.data]).toEqual([0xff, 0xd8, ...app0, ...scan]);
   });
 
   it("is 404 when disabled, before touching Supabase", async () => {

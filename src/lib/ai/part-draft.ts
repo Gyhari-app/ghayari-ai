@@ -117,8 +117,66 @@ export async function hasValidSignature(file: File): Promise<boolean> {
   }
 }
 
-// Heuristic backstop for the prompt: fitment, price and stock wording.
-const CLAIM = /متوافق|يتوافق|تتوافق|يناسب|تناسب|درهم|متوفر|compatib|\bfits\b|\bAED\b|in stock/i;
+// Heuristic backstop for the prompt: fitment, price and availability wording.
+// Patterns run on normalised text, so they spell alef as ا, alef maqsura as ي and taa marbuta as ه.
+const START = String.raw`(?<!\p{L})[وف]?[بلكهح]?(?:ال|لل)?`;
+const claimPattern = (arabic: string, latin: string) =>
+  new RegExp(String.raw`${START}(?:${arabic})\p{L}*|(?<![a-z])(?:${latin})(?![a-z])`, "gu");
+
+const CLAIMS = [
+  { kind: "fitment", pattern: claimPattern("مناسب|[يت]ناسب|ملا[ئي]م|[يت]لا[ئي]م|[يت]ت?ركب|[متي]توافق|[متي]طابق", "fit|fits|fitted|fitment|compatib[a-z]*|suitable") },
+  { kind: "price", pattern: claimPattern(String.raw`سعر|اسعار|درهم|دراهم|د\.ا(?!\p{L})`, "aed|dhs?|dirhams?|price[ds]?") },
+  { kind: "stock", pattern: claimPattern("متوفر|متاح|موجود[هة]? (?:في |ب)(?:ال)?(?:مخزون|مخزن)|في المخزون", "in stock|available") },
+] as const;
+
+// "غير متوفر", "ما عاد متوفر", "not available": the customer's problem, not an offer.
+const NEGATED = /(?<!\p{L})(?:غير|مو|مب|مش|ما|لا|ليس|ليست|مهوب|not|isn't)\s+(?:(?:عاد|يعد|هو|هي)\s+)?$/u;
+const REPORTED = /(?<!\p{L})[وف]?(?:العميل|الزبون|يقول|تقول|قال|قالت|قالوا|ذكر|ذكرت)(?!\p{L})/u;
+
+/** Lower-cases and unifies Arabic spellings; `at[i]` is where normalised character i came from. */
+function normalise(text: string) {
+  let out = "";
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (/[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u200b-\u200f]/.test(text[i])) continue;
+    out += text[i]
+      .toLowerCase()
+      .replace(/[أإآٱ]/, "ا")
+      .replace(/[ىی]/, "ي")
+      .replace("ة", "ه")
+      .replace("ک", "ك")
+      .charAt(0);
+    at.push(i);
+  }
+  at.push(text.length);
+  return { out, at };
+}
+
+/** The earliest claim in the text, as offsets into the original. */
+function findClaim(text: string) {
+  const { out, at } = normalise(text);
+  let found: { kind: string; start: number; end: number } | null = null;
+  for (const { kind, pattern } of CLAIMS) {
+    for (const m of out.matchAll(pattern)) {
+      if (kind === "stock" && (NEGATED.test(out.slice(0, m.index)) || REPORTED.test(out))) continue;
+      const start = at[m.index];
+      if (!found || start < found.start) found = { kind, start, end: at[m.index + m[0].length] };
+      break;
+    }
+  }
+  return found;
+}
+
+/** Cuts from the claim onwards; when nothing usable precedes it, removes just the claim word. */
+function stripNameClaims(name: string): string {
+  for (let claim = findClaim(name); claim; claim = findClaim(name)) {
+    let before = name.slice(0, claim.start);
+    if (claim.kind === "price") before = before.replace(/[\s\d٠-٩.,]+$/, "");
+    before = before.replace(/(?:\s+(?:و|غير)|[\s\-–—(،,:/])+$/, "").trim();
+    name = before.length >= 2 ? before : `${before} ${name.slice(claim.end)}`.replace(/\s+/g, " ").trim();
+  }
+  return name;
+}
 
 function clean(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
@@ -130,7 +188,7 @@ function clean(value: unknown, max: number): string {
 function dropClaims(text: string): string {
   return text
     .split("\n")
-    .map((line) => line.split(/(?<=[.!?؟])\s+/).filter((s) => !CLAIM.test(s)).join(" ").trim())
+    .map((line) => line.split(/(?<=[.!?؟])\s+/).filter((s) => !findClaim(s)).join(" ").trim())
     .filter(Boolean)
     .join("\n");
 }
@@ -139,8 +197,8 @@ function dropClaims(text: string): string {
 export function sanitizeDraft(raw: unknown): PartDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const { partName, notes, question } = raw as Record<string, unknown>;
-  const name = clean(typeof partName === "string" ? partName.replace(/\s+/g, " ") : "", 200);
-  if (name.length < 2 || CLAIM.test(name)) return null;
+  const name = stripNameClaims(clean(typeof partName === "string" ? partName.replace(/\s+/g, " ") : "", 200));
+  if (name.length < 2) return null;
   return {
     partName: name,
     notes: dropClaims(clean(notes, 2000)),
@@ -192,12 +250,31 @@ async function readBody(request: Request): Promise<Blob | null> {
   return new Blob(chunks);
 }
 
+/** Drops JPEG APP1 segments (EXIF with GPS, XMP). Other formats pass through. */
+function withoutExif(b: Uint8Array, type: string): Uint8Array {
+  if (type !== "image/jpeg") return b;
+  const keep = [b.subarray(0, 2)];
+  let at = 2;
+  // Segments run up to the start of scan (0xDA); image data follows and is copied whole.
+  while (at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda) {
+    if (b[at + 1] === 0xff) {
+      at += 1;
+      continue;
+    }
+    const end = at + 2 + ((b[at + 2] << 8) | b[at + 3]);
+    if (b[at + 1] !== 0xe1) keep.push(b.subarray(at, end));
+    at = end;
+  }
+  keep.push(b.subarray(at));
+  return new Uint8Array(Buffer.concat(keep));
+}
+
 async function suggest(model: LanguageModel, { text, photo, audio }: PartDraftInput, signal: AbortSignal) {
   const files = await Promise.all(
     [photo, audio].filter((f) => f !== null).map(async (f) => ({
       type: "file" as const,
       mediaType: f === audio ? "audio/wav" : f.type,
-      data: new Uint8Array(await f.arrayBuffer()),
+      data: withoutExif(new Uint8Array(await f.arrayBuffer()), f.type),
     })),
   );
   const { output } = await generateText({
@@ -209,6 +286,7 @@ async function suggest(model: LanguageModel, { text, photo, audio }: PartDraftIn
     maxRetries: 0,
     maxOutputTokens: 2000,
     reasoning: "minimal",
+    providerOptions: { gateway: { disallowPromptTraining: true } },
     timeout: TIMEOUT_MS,
     abortSignal: signal,
   });
