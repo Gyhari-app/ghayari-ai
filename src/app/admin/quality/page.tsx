@@ -27,7 +27,7 @@ export default function QualityPage() {
   const complete = rows.filter((r) => r.issues.length === 0).length;
 
   return <main className="supplier-admin" dir="rtl">
-    <header><Link href="/" className="supplier-brand"><span>ز</span><b>زهاب</b></Link></header>
+    <header><Link href="/" className="supplier-brand"><img src="/zehab-logo.png" alt="شعار زهاب" width={38} height={24} className="gh-brand-logo"/><b>زهاب</b></Link></header>
     <section className="supplier-admin-heading"><h1>جودة الكتالوج</h1><p>يتجدد الفحص كل خمس دقائق ما دامت الصفحة مفتوحة.{data && rows.length > 0 ? ` المكتمل: ${complete} من ${rows.length}${rows.length === 500 ? " (آخر 500 منتج فقط)" : ""}.` : ""}</p></section>
     {isLoading && <p>جارٍ الفحص…</p>}
     {error && <div className="supplier-message">تعذر تحميل الكتالوج. حدّث الصفحة.</div>}

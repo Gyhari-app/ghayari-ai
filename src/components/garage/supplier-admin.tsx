@@ -36,7 +36,7 @@ export function SupplierAdmin() {
   setBusy(null);
  }
  return <main className="supplier-admin" dir="rtl">
-  <header><Link href="/" className="supplier-brand"><span>ز</span><b>زهاب</b></Link><button onClick={()=>void load()}><RefreshCw size={15}/> تحديث القائمة</button></header>
+  <header><Link href="/" className="supplier-brand"><img src="/zehab-logo.png" alt="شعار زهاب" width={38} height={24} className="gh-brand-logo"/><b>زهاب</b></Link><button onClick={()=>void load()}><RefreshCw size={15}/> تحديث القائمة</button></header>
   <section className="supplier-admin-heading"><span><ShieldCheck size={15}/> إدارة الموردين</span><h1>طلبات الانضمام</h1><p>لا تظهر هذه الصفحة إلا لحساب يحمل دور admin في app_metadata، وتتحقق قاعدة البيانات من الصلاحية أيضاً.</p></section>
   {!allowed&&!loading&&<div className="supplier-admin-denied"><ShieldCheck size={25}/><b>هذه الصفحة مخصصة لإدارة زهاب.</b><p>سجّل الدخول بحساب المالك المخوّل.</p><Link href="/login">تسجيل الدخول</Link></div>}
   {message&&<div className="supplier-message">{message}</div>}

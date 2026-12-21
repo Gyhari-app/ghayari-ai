@@ -54,7 +54,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
 
   return <main className="gh-part" dir="rtl">
     <header className="gh-part-header">
-      <Link href="/" className="gh-brand"><span className="gh-brand-icon"><Wrench size={20} /></span><span><b>زهاب</b><small>ZEHAB MARKET</small></span></Link>
+      <Link href="/" className="gh-brand"><Image src="/zehab-logo.png" alt="شعار زهاب" width={42} height={27} className="gh-brand-logo" unoptimized/><span><b>زهاب</b><small>ZEHAB MARKET</small></span></Link>
       <Link href="/#catalog" className="gh-part-back"><ArrowRight size={16} /> العودة للكتالوج</Link>
     </header>
 
