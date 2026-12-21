@@ -36,9 +36,9 @@ export function SupplierAdmin() {
   setBusy(null);
  }
  return <main className="supplier-admin" dir="rtl">
-  <header><Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link><button onClick={()=>void load()}><RefreshCw size={15}/> تحديث القائمة</button></header>
+  <header><Link href="/" className="supplier-brand"><span>ز</span><b>زهاب</b></Link><button onClick={()=>void load()}><RefreshCw size={15}/> تحديث القائمة</button></header>
   <section className="supplier-admin-heading"><span><ShieldCheck size={15}/> إدارة الموردين</span><h1>طلبات الانضمام</h1><p>لا تظهر هذه الصفحة إلا لحساب يحمل دور admin في app_metadata، وتتحقق قاعدة البيانات من الصلاحية أيضاً.</p></section>
-  {!allowed&&!loading&&<div className="supplier-admin-denied"><ShieldCheck size={25}/><b>هذه الصفحة مخصصة لإدارة غياري.</b><p>سجّل الدخول بحساب المالك المخوّل.</p><Link href="/login">تسجيل الدخول</Link></div>}
+  {!allowed&&!loading&&<div className="supplier-admin-denied"><ShieldCheck size={25}/><b>هذه الصفحة مخصصة لإدارة زهاب.</b><p>سجّل الدخول بحساب المالك المخوّل.</p><Link href="/login">تسجيل الدخول</Link></div>}
   {message&&<div className="supplier-message">{message}</div>}
   {allowed&&<section className="supplier-admin-list">{loading?<p>جارٍ تحميل الطلبات…</p>:rows.length===0?<div className="supplier-admin-empty"><Clock3/><b>لا توجد طلبات حالياً</b></div>:rows.map(row=><article className="supplier-admin-card" key={row.id}>
    <div className="supplier-admin-card-top"><div><h2>{row.business_name}</h2><span>{row.emirate} · {row.business_type}</span></div><span className={"supplier-status "+row.status}>{labels[row.status]}</span></div>

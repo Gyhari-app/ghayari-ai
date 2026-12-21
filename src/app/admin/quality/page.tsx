@@ -27,11 +27,11 @@ export default function QualityPage() {
   const complete = rows.filter((r) => r.issues.length === 0).length;
 
   return <main className="supplier-admin" dir="rtl">
-    <header><Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link></header>
+    <header><Link href="/" className="supplier-brand"><span>ز</span><b>زهاب</b></Link></header>
     <section className="supplier-admin-heading"><h1>جودة الكتالوج</h1><p>يتجدد الفحص كل خمس دقائق ما دامت الصفحة مفتوحة.{data && rows.length > 0 ? ` المكتمل: ${complete} من ${rows.length}${rows.length === 500 ? " (آخر 500 منتج فقط)" : ""}.` : ""}</p></section>
     {isLoading && <p>جارٍ الفحص…</p>}
     {error && <div className="supplier-message">تعذر تحميل الكتالوج. حدّث الصفحة.</div>}
-    {data === null && <div className="supplier-admin-denied"><b>هذه الصفحة مخصصة لإدارة غياري.</b><Link href="/login">تسجيل الدخول</Link></div>}
+    {data === null && <div className="supplier-admin-denied"><b>هذه الصفحة مخصصة لإدارة زهاب.</b><Link href="/login">تسجيل الدخول</Link></div>}
     {data && rows.length === 0 && <div className="supplier-admin-empty"><b>لا توجد منتجات بعد</b></div>}
     <section className="supplier-admin-list">{rows.map((r) => <article className="supplier-admin-card" key={r.id}>
       <div className="supplier-admin-card-top"><div><h2>{r.title_ar || r.title}</h2><span>{r.is_published ? "منشور" : "غير منشور"}</span></div><span className={"supplier-status " + (r.issues.length ? "under_review" : "approved")}>{r.issues.length ? `${r.issues.length} ملاحظات` : "مكتمل"}</span></div>

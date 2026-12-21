@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "غياري | سوق قطع غيار السيارات في الإمارات",
-  description: "ابحث عن قطع غيار سيارتك وقارن خيارات الموردين واطلب القطعة المناسبة عبر غياري.",
-  applicationName: "GHAYARI",
+  title: "زهاب موترك | سوق قطع غيار السيارات في الإمارات",
+  description: "ابحث عن قطع غيار سيارتك وقارن خيارات الموردين واطلب القطعة المناسبة عبر زهاب.",
+  applicationName: "ZEHAB",
 };
 
 export const viewport: Viewport = {

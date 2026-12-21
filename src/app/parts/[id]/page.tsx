@@ -36,7 +36,7 @@ const getPart = cache(async (id: string): Promise<Part | null> => {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const part = await getPart((await params).id);
-  return { title: part ? `${part.title_ar || part.title} | غياري` : "القطعة غير موجودة | غياري" };
+  return { title: part ? `${part.title_ar || part.title} | زهاب` : "القطعة غير موجودة | زهاب" };
 }
 
 export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {
@@ -54,7 +54,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
 
   return <main className="gh-part" dir="rtl">
     <header className="gh-part-header">
-      <Link href="/" className="gh-brand"><span className="gh-brand-icon"><Wrench size={20} /></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></Link>
+      <Link href="/" className="gh-brand"><span className="gh-brand-icon"><Wrench size={20} /></span><span><b>زهاب</b><small>ZEHAB MARKET</small></span></Link>
       <Link href="/#catalog" className="gh-part-back"><ArrowRight size={16} /> العودة للكتالوج</Link>
     </header>
 
