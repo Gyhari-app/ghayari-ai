@@ -66,17 +66,24 @@ do $$
 begin
   if exists (
     select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'supplier_open_requests'
+    where table_schema = 'public'
+      and table_name in ('supplier_open_requests','supplier_won_requests')
       and column_name in ('contact_phone','customer_id','vehicle_id')
   ) then
-    raise exception 'FAIL (0): supplier_open_requests exposes phone/customer columns';
+    raise exception 'FAIL (0): a supplier view exposes phone/customer columns';
+  end if;
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'supplier_won_requests'
+                   and column_name = 'reply_id') then
+    raise exception 'FAIL (0): supplier_won_requests has no reply_id';
   end if;
 
   if has_table_privilege('anon', 'public.marketplace_part_requests', 'select,insert,update,delete')
      or has_table_privilege('anon', 'public.customer_vehicles', 'select,insert,update,delete')
      or has_table_privilege('anon', 'public.part_request_attachments', 'select,insert,update,delete')
      or has_table_privilege('anon', 'public.part_request_replies', 'select,insert,update,delete')
-     or has_table_privilege('anon', 'public.supplier_open_requests', 'select') then
+     or has_table_privilege('anon', 'public.supplier_open_requests', 'select')
+     or has_table_privilege('anon', 'public.supplier_won_requests', 'select') then
     raise exception 'FAIL (0): anon has privileges on request-first tables/view';
   end if;
 
@@ -100,7 +107,7 @@ begin
     raise exception 'FAIL (0): part-request-photos bucket missing or misconfigured';
   end if;
 
-  raise notice 'PASS (0) schema: view has no phone/customer column, anon has no privileges, bucket private 5MB jpeg/png/webp';
+  raise notice 'PASS (0) schema: supplier views have no phone/customer column, anon has no privileges, bucket private 5MB jpeg/png/webp';
 end
 $$;
 
@@ -925,12 +932,24 @@ begin
   if exists (select 1 from public.supplier_open_requests where id = '10000000-0000-0000-0000-000000000001') then
     raise exception 'FAIL (h): request still open to suppliers after a choice';
   end if;
-  -- Designed: photos are readable by suppliers only while the request is open.
+  raise notice 'PASS (h2) chosen supplier gets the phone of that request only; request leaves the open list';
+
+  -- Won view: the chosen supplier sees the request it won, with its reply id.
+  select count(*) into n from public.supplier_won_requests;
+  if n <> 1 or not exists (
+    select 1 from public.supplier_won_requests
+    where id = '10000000-0000-0000-0000-000000000001'
+      and reply_id = '20000000-0000-0000-0000-0000000000a1'
+      and status = 'supplier_chosen'
+  ) then
+    raise exception 'FAIL (won): chosen supplier sees % won rows, expected r1 with reply a1', n;
+  end if;
+  -- ...and its photos (row + object), but nothing else.
   select count(*) into n from storage.objects where bucket_id = 'part-request-photos';
-  if n <> 0 then raise exception 'FAIL (h): chosen supplier still reads % photos of a closed-to-offers request', n; end if;
+  if n <> 1 then raise exception 'FAIL (won): chosen supplier reads % photos of the won request, expected 1', n; end if;
   select count(*) into n from public.part_request_attachments;
-  if n <> 0 then raise exception 'FAIL (h): chosen supplier still reads % attachment rows', n; end if;
-  raise notice 'PASS (h2) chosen supplier gets the phone of that request only; request and its photos leave the supplier view';
+  if n <> 1 then raise exception 'FAIL (won): chosen supplier reads % attachment rows, expected 1', n; end if;
+  raise notice 'PASS (won1) chosen supplier sees the won request (with reply_id) and its photos';
 end
 $$;
 reset role;
@@ -948,6 +967,14 @@ begin
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'FAIL (h): declined reply could still be edited'; end if;
   raise notice 'PASS (h3) declined supplier gets no phone and cannot edit the declined reply';
+
+  select count(*) into n from public.supplier_won_requests;
+  if n <> 0 then raise exception 'FAIL (won): unchosen supplier sees % won rows', n; end if;
+  select count(*) into n from storage.objects where bucket_id = 'part-request-photos';
+  if n <> 0 then raise exception 'FAIL (won): unchosen supplier reads % photos of a request no longer open', n; end if;
+  select count(*) into n from public.part_request_attachments;
+  if n <> 0 then raise exception 'FAIL (won): unchosen supplier reads % attachment rows', n; end if;
+  raise notice 'PASS (won2) unchosen supplier sees no won request and no photos once the request is not open';
 end
 $$;
 reset role;
@@ -960,6 +987,10 @@ begin
     raise exception 'FAIL (h): pending supplier got the phone';
   end if;
   raise notice 'PASS (h4) pending supplier gets no phone';
+  if exists (select 1 from public.supplier_won_requests) then
+    raise exception 'FAIL (won): pending supplier sees won requests';
+  end if;
+  raise notice 'PASS (won3) pending supplier sees no won requests';
 end
 $$;
 reset role;
@@ -972,6 +1003,10 @@ begin
     raise exception 'FAIL (h): chosen supplier id in an anonymous session got the phone';
   end if;
   raise notice 'PASS (h5) anonymous session with chosen supplier id gets no phone';
+  if exists (select 1 from public.supplier_won_requests) then
+    raise exception 'FAIL (won): anonymous session with chosen supplier id sees won requests';
+  end if;
+  raise notice 'PASS (won4) anonymous session with chosen supplier id sees no won requests';
 end
 $$;
 reset role;

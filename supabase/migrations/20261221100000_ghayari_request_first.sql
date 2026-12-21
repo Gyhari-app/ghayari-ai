@@ -283,17 +283,8 @@ alter table public.part_request_attachments enable row level security;
 revoke all on public.part_request_attachments from anon, authenticated;
 grant select, insert, delete on public.part_request_attachments to authenticated;
 
-drop policy if exists part_request_attachments_read on public.part_request_attachments;
-create policy part_request_attachments_read
-  on public.part_request_attachments for select to authenticated
-  using (
-    owner_id = (select auth.uid())
-    or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
-    or exists (
-      select 1 from public.supplier_open_requests v
-      where v.id = part_request_attachments.request_id
-    )
-  );
+-- The read policy for attachments is created in section 10, after the
+-- supplier_won_requests view it depends on.
 
 drop policy if exists part_request_attachments_insert_own on public.part_request_attachments;
 create policy part_request_attachments_insert_own
@@ -407,7 +398,7 @@ begin
      is distinct from
      (old.id, old.request_id, old.supplier_user_id, old.price, old.currency_code,
       old.availability_status, old.lead_time_hours, old.note, old.created_at) then
-    raise exception 'a sent reply cannot be edited; withdraw it and send a new one'
+    raise exception 'a sent reply is final and cannot be edited; it can only be withdrawn'
       using errcode = '42501';
   end if;
   if new.status is distinct from old.status
@@ -557,7 +548,50 @@ $$;
 revoke all on function public.request_contact(uuid) from public, anon;
 grant execute on function public.request_contact(uuid) to authenticated;
 
--- 10. Private photo bucket and storage policies ---------------------------------
+-- 10. Supplier view of won requests (no contact_phone, no customer_id) ---------
+-- Requests where the caller's reply was chosen; the phone still comes only
+-- from request_contact().
+create or replace view public.supplier_won_requests
+with (security_invoker = false, security_barrier = true)
+as
+  select
+    r.id,
+    r.part_name,
+    r.vehicle_make,
+    r.vehicle_model,
+    r.vehicle_year,
+    r.service_area,
+    r.fulfillment_type,
+    r.notes,
+    r.status,
+    r.created_at,
+    rp.id as reply_id
+  from public.marketplace_part_requests r
+  join public.part_request_replies rp on rp.request_id = r.id
+  where rp.supplier_user_id = (select auth.uid())
+    and rp.status = 'chosen'
+    and (select public.is_approved_supplier());
+
+revoke all on public.supplier_won_requests from public, anon, authenticated;
+grant select on public.supplier_won_requests to authenticated;
+
+drop policy if exists part_request_attachments_read on public.part_request_attachments;
+create policy part_request_attachments_read
+  on public.part_request_attachments for select to authenticated
+  using (
+    owner_id = (select auth.uid())
+    or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+    or exists (
+      select 1 from public.supplier_open_requests v
+      where v.id = part_request_attachments.request_id
+    )
+    or exists (
+      select 1 from public.supplier_won_requests w
+      where w.id = part_request_attachments.request_id
+    )
+  );
+
+-- 11. Private photo bucket and storage policies ---------------------------------
 -- Path: {customer_id}/{request_id}/{uuid}.{ext}. Size and type limits are
 -- enforced by the Storage API from the bucket settings.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -622,9 +656,15 @@ create policy part_request_photos_supplier_read
   on storage.objects for select to authenticated
   using (
     bucket_id = 'part-request-photos'
-    and exists (
-      select 1 from public.supplier_open_requests v
-      where v.id::text = (storage.foldername(name))[2]
+    and (
+      exists (
+        select 1 from public.supplier_open_requests v
+        where v.id::text = (storage.foldername(name))[2]
+      )
+      or exists (
+        select 1 from public.supplier_won_requests w
+        where w.id::text = (storage.foldername(name))[2]
+      )
     )
   );
 

@@ -12,7 +12,7 @@
 |---|---|
 | `20261129090000_ghayari_supplier_marketplace.sql` | Supplier applications, commission ledger, request grants |
 | `20261129100000_ghayari_fk_performance_indexes.sql` | Foreign-key indexes |
-| `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, view `supplier_open_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos` |
+| `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, views `supplier_open_requests` and `supplier_won_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos` |
 
 The request-first migration is additive and safe to run twice. It starts with a
 baseline `create table if not exists public.marketplace_part_requests` with the
@@ -23,6 +23,16 @@ has its own three) the block is skipped and nothing changes.
 The only existing object it replaces is the status check on
 `marketplace_part_requests`, widened to: `open`, `in_progress`, `fulfilled`,
 `closed`, `offers_received`, `supplier_chosen`, `cancelled`.
+
+Replies are immutable once sent: suppliers can only withdraw (`sent` ->
+`withdrawn`), enforced by the column grant (status only), the update policy and a
+trigger; `choose_reply` locks the request and reply rows and accepts only a `sent`
+reply on an `open`/`offers_received` request.
+
+After a choice, the chosen supplier sees the request (without the phone) and its
+photos through the view `supplier_won_requests` (includes `reply_id`); the phone
+still comes only from `request_contact`. Other suppliers lose access once the
+request is no longer open.
 
 Note: `marketplace_part_requests` was created on live outside the repo, and the
 older `20261129090000` migration grants on it. On a brand-new database (such as a
@@ -67,11 +77,6 @@ the cluster. It never connects to Supabase. Success ends with
    without the psql `\set` lines, or with `psql` against the branch's connection string.
 3. The script ends with `rollback`, so it leaves no data behind.
 
-Replies are immutable once sent: suppliers can only withdraw (`sent` ->
-`withdrawn`), enforced by the column grant (status only), the update policy and a
-trigger; `choose_reply` locks the request and reply rows and accepts only a `sent`
-reply on an `open`/`offers_received` request.
-
 What is covered: anonymous and anonymous-claim users cannot create requests,
 cars, photos or replies; customers see only their own requests and the replies on
 them; pending and rejected suppliers see nothing; suppliers cannot read each
@@ -80,7 +85,8 @@ table, `request_contact` returns it only to the chosen supplier); one reply per
 supplier per request; only the request owner can call `choose_reply`, and a second
 choice is refused; a withdrawn reply cannot be chosen; photo storage policies for
 owner (insert, read, rename within own request, delete), other customer and
-suppliers (open requests only; access ends once a supplier is chosen).
+suppliers (open requests; after a choice only the chosen supplier, via
+`supplier_won_requests`).
 
 What the local stubs cannot check: the Storage API's 5 MB and image-type limits
 (enforced by Supabase Storage from the bucket settings, not by SQL), PostgREST
