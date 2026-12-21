@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
@@ -57,7 +58,7 @@ export function MarketplaceApp() {
     <div className="gh-topline"><span><MapPin size={13}/> الإمارات العربية المتحدة</span><span>قطع غيار أصلية وبدائل موثوقة في مكان واحد</span></div>
     <header className="gh-header">
       <a className="gh-brand" href="#" aria-label="غياري الصفحة الرئيسية"><span className="gh-brand-icon"><Wrench size={21}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a>
-      <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل غياري</a><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا غياري</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a></nav>
+      <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><Link href="/requests" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>طلباتي</Link><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل غياري</a><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا غياري</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a></nav>
       <div className="gh-header-actions"><a className="gh-login-link" href="/login">تسجيل الدخول</a><button className="gh-link-button" onClick={openRequest}>اطلب قطعة <ArrowLeft size={15}/></button><button className="gh-menu" aria-label="القائمة" onClick={()=>setMobileMenu(!mobileMenu)}>{mobileMenu ? <X/> : <Menu/>}</button></div>
     </header>
 
