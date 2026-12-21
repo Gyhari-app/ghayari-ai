@@ -481,7 +481,7 @@ end
 $$;
 reset role;
 
--- (g) one reply per supplier per request; supplier edits ---------------------------
+-- (g) one reply per supplier per request; a sent reply is immutable ---------------
 set local request.jwt.claims = :'sa_claims';
 set local role authenticated;
 do $$
@@ -494,15 +494,26 @@ begin
   end;
   if not ok then raise exception 'FAIL (g): second reply by the same supplier accepted'; end if;
 
-  update public.part_request_replies set note = 'Updated note'
-  where id = '20000000-0000-0000-0000-0000000000a2';
-  get diagnostics n = row_count;
-  if n <> 1 then raise exception 'FAIL (g): supplier could not edit own reply'; end if;
+  ok := false;
+  begin
+    update public.part_request_replies set price = 999
+    where id = '20000000-0000-0000-0000-0000000000a1';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): supplier changed the price of a sent reply'; end if;
 
-  update public.part_request_replies set note = 'hijack'
+  ok := false;
+  begin
+    update public.part_request_replies set note = 'Updated note'
+    where id = '20000000-0000-0000-0000-0000000000a2';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): supplier changed the note of a sent reply'; end if;
+
+  update public.part_request_replies set status = 'withdrawn'
   where id = '20000000-0000-0000-0000-0000000000b1';
   get diagnostics n = row_count;
-  if n <> 0 then raise exception 'FAIL (g): supplier A edited supplier B''s reply'; end if;
+  if n <> 0 then raise exception 'FAIL (g): supplier A withdrew supplier B''s reply'; end if;
 
   ok := false;
   begin
@@ -519,7 +530,122 @@ begin
   exception when insufficient_privilege then ok := true;
   end;
   if not ok then raise exception 'FAIL (g): supplier moved a reply to another request'; end if;
-  raise notice 'PASS (g) unique reply per supplier; supplier edits own sent reply only, cannot self-choose or move it';
+
+  if (select price from public.part_request_replies where id = '20000000-0000-0000-0000-0000000000a1') <> 180 then
+    raise exception 'FAIL (g): reply price changed';
+  end if;
+  raise notice 'PASS (g1) unique reply per supplier; sent reply price/note/request cannot change; no self-choose';
+
+  -- Withdraw (positive): reply to r4, then withdraw it.
+  insert into public.part_request_replies (id, request_id, supplier_user_id, price, availability_status)
+  values ('20000000-0000-0000-0000-0000000000a4', '10000000-0000-0000-0000-000000000004',
+          'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 90, 'in_stock');
+  update public.part_request_replies set status = 'withdrawn'
+  where id = '20000000-0000-0000-0000-0000000000a4';
+  get diagnostics n = row_count;
+  if n <> 1 or (select status from public.part_request_replies
+                where id = '20000000-0000-0000-0000-0000000000a4') <> 'withdrawn' then
+    raise exception 'FAIL (g): supplier could not withdraw own sent reply';
+  end if;
+
+  update public.part_request_replies set status = 'sent'
+  where id = '20000000-0000-0000-0000-0000000000a4';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL (g): withdrawn reply was re-sent'; end if;
+  raise notice 'PASS (g2) supplier can withdraw own sent reply, and cannot revive it';
+end
+$$;
+reset role;
+
+-- The guard trigger binds even the table owner (bypasses RLS and grants).
+do $$
+declare ok boolean := false;
+begin
+  begin
+    update public.part_request_replies set price = 1
+    where id = '20000000-0000-0000-0000-0000000000a2';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): guard trigger allowed a price change'; end if;
+
+  ok := false;
+  begin
+    update public.part_request_replies set status = 'sent'
+    where id = '20000000-0000-0000-0000-0000000000a4';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): guard trigger allowed withdrawn -> sent'; end if;
+  raise notice 'PASS (g3) guard trigger rejects content edits and illegal status moves for any role';
+end
+$$;
+
+-- Withdrawn reply cannot be chosen.
+set local request.jwt.claims = :'c1_claims';
+set local role authenticated;
+do $$
+declare ok boolean := false;
+begin
+  begin
+    perform public.choose_reply('20000000-0000-0000-0000-0000000000a4');
+  exception when no_data_found then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): withdrawn reply was chosen'; end if;
+  if (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000004') <> 'offers_received' then
+    raise exception 'FAIL (g): failed choice changed the request status';
+  end if;
+  raise notice 'PASS (g4) choose_reply on a withdrawn (non-sent) reply fails and changes nothing';
+end
+$$;
+reset role;
+
+-- Supplier cannot reply to own request (supplier A is also a customer here).
+insert into public.marketplace_part_requests
+  (id, customer_id, part_name, vehicle_make, vehicle_model, contact_phone)
+values ('10000000-0000-0000-0000-000000000005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        'Wiper blade', 'Kia', 'Rio', '+971500000555');
+set local request.jwt.claims = :'sa_claims';
+set local role authenticated;
+do $$
+declare ok boolean := false;
+begin
+  if not exists (select 1 from public.supplier_open_requests where id = '10000000-0000-0000-0000-000000000005') then
+    raise exception 'FAIL (g): own open request missing from the view (test setup)';
+  end if;
+  begin
+    insert into public.part_request_replies (request_id, supplier_user_id, price)
+    values ('10000000-0000-0000-0000-000000000005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 10);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): supplier replied to own request'; end if;
+  raise notice 'PASS (g5) supplier cannot reply to own request';
+end
+$$;
+reset role;
+delete from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000005';
+
+-- Customer cannot hand a car to another owner.
+set local request.jwt.claims = :'c1_claims';
+set local role authenticated;
+do $$
+declare ok boolean := false; n int;
+begin
+  update public.customer_vehicles set model = 'Camry Hybrid'
+  where id = '0000000c-0000-0000-0000-0000000000c1';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL (g): customer could not edit own car'; end if;
+
+  begin
+    update public.customer_vehicles set owner_id = '22222222-2222-2222-2222-222222222222'
+    where id = '0000000c-0000-0000-0000-0000000000c1';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (g): customer moved a car to another owner'; end if;
+
+  update public.customer_vehicles set model = 'x'
+  where id = '0000000c-0000-0000-0000-0000000000c2';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL (g): customer edited another customer''s car'; end if;
+  raise notice 'PASS (g6) customer edits own car only and cannot move it to another owner';
 end
 $$;
 reset role;
@@ -549,7 +675,36 @@ begin
 
   select count(*) into n from storage.objects where bucket_id = 'part-request-photos';
   if n <> 1 then raise exception 'FAIL (photo): owner reads % own photos, expected 1', n; end if;
-  raise notice 'PASS (photo1) owner can upload and read photos under own request path only';
+
+  -- Owner UPDATE (rename/overwrite) stays inside own folder and own request.
+  update storage.objects
+  set name = '11111111-1111-1111-1111-111111111111/10000000-0000-0000-0000-000000000001/p1-renamed.jpg'
+  where name = '11111111-1111-1111-1111-111111111111/10000000-0000-0000-0000-000000000001/p1.jpg';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL (photo): owner could not rename own photo'; end if;
+
+  ok := false;
+  begin
+    update storage.objects
+    set name = '22222222-2222-2222-2222-222222222222/10000000-0000-0000-0000-000000000002/moved.jpg'
+    where bucket_id = 'part-request-photos';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (photo): owner moved a photo into another customer''s folder'; end if;
+
+  ok := false;
+  begin
+    update storage.objects
+    set name = '11111111-1111-1111-1111-111111111111/10000000-0000-0000-0000-000000000002/moved.jpg'
+    where bucket_id = 'part-request-photos';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL (photo): owner moved a photo under another customer''s request'; end if;
+
+  update storage.objects
+  set name = '11111111-1111-1111-1111-111111111111/10000000-0000-0000-0000-000000000001/p1.jpg'
+  where name = '11111111-1111-1111-1111-111111111111/10000000-0000-0000-0000-000000000001/p1-renamed.jpg';
+  raise notice 'PASS (photo1) owner can upload, read and rename photos under own request path only';
 end
 $$;
 reset role;
@@ -607,6 +762,9 @@ begin
 
   select count(*) into n from storage.objects where bucket_id = 'part-request-photos';
   if n <> 0 then raise exception 'FAIL (photo): other customer reads % of c1''s photos', n; end if;
+  update storage.objects set name = name || '.x' where bucket_id = 'part-request-photos';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL (photo): other customer updated c1''s photo'; end if;
   select count(*) into n from public.part_request_attachments;
   if n <> 0 then raise exception 'FAIL (photo): other customer reads % attachment rows', n; end if;
   raise notice 'PASS (photo3) other customer cannot upload, attach or read c1''s photos';
@@ -699,7 +857,8 @@ reset role;
 
 do $$
 begin
-  if exists (select 1 from public.part_request_replies where status <> 'sent')
+  if exists (select 1 from public.part_request_replies
+             where status <> 'sent' and id <> '20000000-0000-0000-0000-0000000000a4')
      or (select status from public.marketplace_part_requests where id = '10000000-0000-0000-0000-000000000001') <> 'offers_received' then
     raise exception 'FAIL (i): a failed choose_reply changed data';
   end if;
@@ -717,14 +876,14 @@ begin
   -- Second choice on the same request is refused (other reply is now declined).
   begin
     perform public.choose_reply('20000000-0000-0000-0000-0000000000b1');
-  exception when no_data_found then ok := true;
+  exception when no_data_found or object_not_in_prerequisite_state then ok := true;
   end;
   if not ok then raise exception 'FAIL (i): a second choose_reply succeeded'; end if;
 
   ok := false;
   begin
     perform public.choose_reply('20000000-0000-0000-0000-0000000000a1');
-  exception when no_data_found then ok := true;
+  exception when no_data_found or object_not_in_prerequisite_state then ok := true;
   end;
   if not ok then raise exception 'FAIL (i): choosing the already-chosen reply again succeeded'; end if;
 
@@ -766,7 +925,12 @@ begin
   if exists (select 1 from public.supplier_open_requests where id = '10000000-0000-0000-0000-000000000001') then
     raise exception 'FAIL (h): request still open to suppliers after a choice';
   end if;
-  raise notice 'PASS (h2) chosen supplier gets the phone of that request only; request leaves the open list';
+  -- Designed: photos are readable by suppliers only while the request is open.
+  select count(*) into n from storage.objects where bucket_id = 'part-request-photos';
+  if n <> 0 then raise exception 'FAIL (h): chosen supplier still reads % photos of a closed-to-offers request', n; end if;
+  select count(*) into n from public.part_request_attachments;
+  if n <> 0 then raise exception 'FAIL (h): chosen supplier still reads % attachment rows', n; end if;
+  raise notice 'PASS (h2) chosen supplier gets the phone of that request only; request and its photos leave the supplier view';
 end
 $$;
 reset role;
@@ -819,7 +983,7 @@ do $$
 declare n int;
 begin
   select count(*) into n from public.part_request_replies;
-  if n <> 3 then raise exception 'FAIL (admin): admin sees % replies, expected 3', n; end if;
+  if n <> 4 then raise exception 'FAIL (admin): admin sees % replies, expected 4', n; end if;
   select count(*) into n from public.marketplace_part_requests;
   if n <> 4 then raise exception 'FAIL (admin): admin sees % requests, expected 4', n; end if;
   select count(*) into n from storage.objects where bucket_id = 'part-request-photos';

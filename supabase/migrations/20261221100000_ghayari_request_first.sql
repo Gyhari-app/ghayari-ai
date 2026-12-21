@@ -344,9 +344,10 @@ create index if not exists part_request_replies_supplier_idx
 alter table public.part_request_replies enable row level security;
 revoke all on public.part_request_replies from anon, authenticated;
 grant select, insert on public.part_request_replies to authenticated;
--- Suppliers may edit or withdraw their own pending reply; nothing else.
-grant update (price, availability_status, lead_time_hours, note, status)
-  on public.part_request_replies to authenticated;
+-- A sent reply is immutable: the customer must choose exactly what they saw.
+-- The supplier may only withdraw it (status sent -> withdrawn). The
+-- table-level revoke above also removes any column grants from older runs.
+grant update (status) on public.part_request_replies to authenticated;
 
 drop policy if exists part_request_replies_read on public.part_request_replies;
 create policy part_request_replies_read
@@ -390,8 +391,40 @@ create policy part_request_replies_update_own
   )
   with check (
     supplier_user_id = (select auth.uid())
-    and status in ('sent','withdrawn')
+    and status = 'withdrawn'
   );
+
+-- Defence in depth (also binds the table owner and definer functions): only
+-- the status may change, and only from 'sent' to withdrawn/chosen/declined.
+create or replace function public.part_request_replies_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (new.id, new.request_id, new.supplier_user_id, new.price, new.currency_code,
+      new.availability_status, new.lead_time_hours, new.note, new.created_at)
+     is distinct from
+     (old.id, old.request_id, old.supplier_user_id, old.price, old.currency_code,
+      old.availability_status, old.lead_time_hours, old.note, old.created_at) then
+    raise exception 'a sent reply cannot be edited; withdraw it and send a new one'
+      using errcode = '42501';
+  end if;
+  if new.status is distinct from old.status
+     and not (old.status = 'sent' and new.status in ('withdrawn','chosen','declined')) then
+    raise exception 'reply status cannot change from % to %', old.status, new.status
+      using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+revoke all on function public.part_request_replies_guard() from public, anon, authenticated;
+
+drop trigger if exists part_request_replies_guard on public.part_request_replies;
+create trigger part_request_replies_guard
+  before update on public.part_request_replies
+  for each row execute function public.part_request_replies_guard();
 
 create or replace function public.part_request_replies_touch()
 returns trigger
@@ -444,6 +477,7 @@ declare
   _uid uuid := (select auth.uid());
   _request_id uuid;
   _request_status text;
+  _reply_status text;
 begin
   if _uid is null
      or coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) then
@@ -452,13 +486,14 @@ begin
 
   select rp.request_id into _request_id
   from public.part_request_replies rp
-  where rp.id = p_reply_id and rp.status = 'sent';
+  where rp.id = p_reply_id;
 
   if _request_id is null then
-    raise exception 'reply not found or not available' using errcode = 'P0002';
+    raise exception 'reply not found' using errcode = 'P0002';
   end if;
 
-  -- Lock the request so two concurrent choices cannot both succeed.
+  -- Lock the request (then the reply, same order everywhere) so two concurrent
+  -- choices, or a choice racing a withdraw, cannot both succeed.
   select r.status into _request_status
   from public.marketplace_part_requests r
   where r.id = _request_id and r.customer_id = _uid
@@ -473,9 +508,18 @@ begin
       using errcode = '55000';
   end if;
 
+  select rp.status into _reply_status
+  from public.part_request_replies rp
+  where rp.id = p_reply_id and rp.request_id = _request_id
+  for update;
+
+  if _reply_status is distinct from 'sent' then
+    raise exception 'reply is no longer available' using errcode = 'P0002';
+  end if;
+
   update public.part_request_replies
   set status = 'chosen'
-  where id = p_reply_id;
+  where id = p_reply_id and status = 'sent';
 
   update public.part_request_replies
   set status = 'declined'
@@ -544,6 +588,25 @@ create policy part_request_photos_owner_read
   using (
     bucket_id = 'part-request-photos'
     and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+-- Owner may rename/overwrite only within own folder and own request.
+drop policy if exists part_request_photos_owner_update on storage.objects;
+create policy part_request_photos_owner_update
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'part-request-photos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'part-request-photos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) = false
+    and exists (
+      select 1 from public.marketplace_part_requests r
+      where r.id::text = (storage.foldername(name))[2]
+        and r.customer_id = (select auth.uid())
+    )
   );
 
 drop policy if exists part_request_photos_owner_delete on storage.objects;

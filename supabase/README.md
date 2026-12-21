@@ -15,8 +15,11 @@
 | `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, view `supplier_open_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos` |
 
 The request-first migration is additive and safe to run twice. It starts with a
-baseline `create table if not exists public.marketplace_part_requests` that copies
-the live table (columns, checks, indexes, RLS, policies); on live it changes nothing.
+baseline `create table if not exists public.marketplace_part_requests` with the
+live columns, defaults, checks and indexes, and enables RLS. It does **not** copy
+the live policies: it creates three equivalent policies (owner read, owner insert,
+admin update) **only when the table has no policies at all**, so on live (which
+has its own three) the block is skipped and nothing changes.
 The only existing object it replaces is the status check on
 `marketplace_part_requests`, widened to: `open`, `in_progress`, `fulfilled`,
 `closed`, `offers_received`, `supplier_chosen`, `cancelled`.
@@ -42,6 +45,21 @@ request-first migration a second time (idempotency check), runs
 the cluster. It never connects to Supabase. Success ends with
 `ALL RLS CHECKS PASSED` and `RESULT: PASS`.
 
+## Checklist before going live (verify on a dev branch)
+
+- [ ] Run `tests/request_first_rls.sql` on the dev branch; it must end with `ALL RLS CHECKS PASSED`.
+- [ ] List existing policies on `storage.objects` (`select * from pg_policies where schemaname='storage'`).
+      Any broad permissive SELECT/INSERT/UPDATE policy not filtered by `bucket_id` would OR with ours and
+      could expose `part-request-photos`.
+- [ ] Check the owner of `public.marketplace_part_requests` (created outside the repo) and that the owner
+      of `supplier_open_requests` and of the security-definer functions (`postgres`) owns the tables or has
+      BYPASSRLS. Otherwise the view and RPCs return no rows (a functional failure, not a leak).
+- [ ] The older `20261129090000` migration needs the baseline section of `20261221100000` applied first on
+      any database built only from repo migrations (live already has the table).
+- [ ] Confirm the live status check on `marketplace_part_requests` was replaced by the seven-value one and
+      existing rows are still valid.
+- [ ] Confirm bucket `part-request-photos` settings (private, 5 MB, jpeg/png/webp) in the dashboard.
+
 ## Running the tests on a Supabase development branch
 
 1. Create a dev branch (costs money; owner approval needed) and apply the migrations.
@@ -49,13 +67,20 @@ the cluster. It never connects to Supabase. Success ends with
    without the psql `\set` lines, or with `psql` against the branch's connection string.
 3. The script ends with `rollback`, so it leaves no data behind.
 
+Replies are immutable once sent: suppliers can only withdraw (`sent` ->
+`withdrawn`), enforced by the column grant (status only), the update policy and a
+trigger; `choose_reply` locks the request and reply rows and accepts only a `sent`
+reply on an `open`/`offers_received` request.
+
 What is covered: anonymous and anonymous-claim users cannot create requests,
 cars, photos or replies; customers see only their own requests and the replies on
 them; pending and rejected suppliers see nothing; suppliers cannot read each
 other's replies or reach `contact_phone` (no column in the view, no rows in the
 table, `request_contact` returns it only to the chosen supplier); one reply per
 supplier per request; only the request owner can call `choose_reply`, and a second
-choice is refused; photo storage policies for owner, other customer and suppliers.
+choice is refused; a withdrawn reply cannot be chosen; photo storage policies for
+owner (insert, read, rename within own request, delete), other customer and
+suppliers (open requests only; access ends once a supplier is chosen).
 
 What the local stubs cannot check: the Storage API's 5 MB and image-type limits
 (enforced by Supabase Storage from the bucket settings, not by SQL), PostgREST
