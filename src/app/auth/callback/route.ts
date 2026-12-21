@@ -9,7 +9,9 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(new URL(nextPath, request.nextUrl.origin));
+      const target = new URL(nextPath, request.nextUrl.origin);
+      // منع التحويل إلى موقع خارجي عبر next=//example.com
+      return NextResponse.redirect(target.origin === request.nextUrl.origin ? target : new URL("/", request.nextUrl.origin));
     }
   }
 

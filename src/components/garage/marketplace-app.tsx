@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
 import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
@@ -27,15 +28,13 @@ export function MarketplaceApp() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const { data, error, isLoading } = useSWR<Catalog>("ghayari-marketplace-catalog", async () => {
-    const [categoriesResult, productsResult, offersResult] = await Promise.all([
+    const [categoriesResult, productsResult] = await Promise.all([
       supabase.from("catalog_categories").select("id,slug,name_ar,name_en").eq("is_active", true).order("sort_order"),
-      supabase.from("catalog_products").select("id,title,title_ar,brand,manufacturer,image_url,normalized_mpn,description,category_id").eq("is_published", true).order("updated_at", { ascending: false }).limit(60),
-      supabase.from("catalog_supplier_offers").select("id,product_id,price,currency_code,availability_status,quantity_available,lead_time_hours").eq("is_active", true)
+      supabase.from("catalog_products").select("id,title,title_ar,brand,manufacturer,image_url,normalized_mpn,description,category_id,catalog_supplier_offers(id,product_id,price,currency_code,availability_status,quantity_available,lead_time_hours)").eq("is_published", true).eq("catalog_supplier_offers.is_active", true).order("updated_at", { ascending: false }).limit(60)
     ]);
     if (categoriesResult.error) throw categoriesResult.error;
     if (productsResult.error) throw productsResult.error;
-    if (offersResult.error) throw offersResult.error;
-    return { categories: categoriesResult.data ?? [], products: productsResult.data ?? [], offers: offersResult.data ?? [] };
+    return { categories: categoriesResult.data ?? [], products: productsResult.data ?? [], offers: (productsResult.data ?? []).flatMap((p: { catalog_supplier_offers: Offer[] }) => p.catalog_supplier_offers) };
   }, { revalidateOnFocus: true });
 
   const categories = data?.categories ?? EMPTY_CATEGORIES;
@@ -46,6 +45,20 @@ export function MarketplaceApp() {
     const text = [p.title, p.title_ar, p.brand, p.manufacturer, p.normalized_mpn].filter(Boolean).join(" ").toLocaleLowerCase();
     return (!q || text.includes(q)) && (category === "all" || p.category_id === category);
   }), [products, query, category]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const part = params.get("request");
+    const mpn = params.get("mpn")?.slice(0, 100);
+    if (!part) return;
+    const timer = window.setTimeout(async () => {
+      const { data } = await supabase.auth.getUser();
+      setRequest((current) => ({ ...current, part: part.slice(0, 200), notes: mpn ? `رقم القطعة: ${mpn}` : current.notes }));
+      setUserEmail(data.user?.email ?? null);
+      setRequestOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function openRequest() {
     const { data } = await supabase.auth.getUser();
@@ -84,7 +97,7 @@ export function MarketplaceApp() {
   }
 
   return <main className="gh-page" dir="rtl">
-    <div className="gh-topline"><span><MapPin size={13}/> الإمارات العربية المتحدة</span><span>قطع غيار أصلية وبدائل موثوقة في مكان واحد</span></div>
+    <div className="gh-topline"><span><MapPin size={13}/> الإمارات العربية المتحدة</span><span>قطع غيار أصلية وبديلة في مكان واحد</span></div>
     <header className="gh-header">
       <a className="gh-brand" href="#" aria-label="غياري الصفحة الرئيسية"><span className="gh-brand-icon"><Wrench size={21}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a>
       <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل غياري</a><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا غياري</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a></nav>
@@ -111,7 +124,7 @@ export function MarketplaceApp() {
       {isLoading && <div className="gh-product-grid">{[1,2,3,4].map(n=><div className="gh-skeleton" key={n}/>)}</div>}
       {!isLoading && !error && filtered.length>0 && <div className="gh-product-grid">{filtered.map(p=>{
         const offer=offers.filter(o=>o.product_id===p.id).sort((a,b)=>(a.price??Infinity)-(b.price??Infinity))[0];
-        return <article className="gh-product-card" key={p.id}><div className="gh-product-image">{p.image_url ? <Image src={p.image_url} alt={p.title_ar||p.title} width={400} height={300} unoptimized/> : <div className="gh-part-placeholder"><Wrench size={34}/><span>GHAYARI PARTS</span></div>}<button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3>{p.title_ar||p.title}</h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
+        return <article className="gh-product-card" key={p.id}><div className="gh-product-image"><Link className="gh-product-link" href={`/parts/${p.id}`} aria-label={`تفاصيل ${p.title_ar||p.title}`} style={{width:"100%",height:"100%",display:"grid",placeItems:"center"}}>{p.image_url ? <Image src={p.image_url} alt={p.title_ar||p.title} width={400} height={300} unoptimized/> : <span className="gh-part-placeholder"><Wrench size={34}/><span>GHAYARI PARTS</span></span>}</Link><button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3><Link href={`/parts/${p.id}`}>{p.title_ar||p.title}</Link></h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
       })}</div>}
       {!isLoading && !error && filtered.length===0 && <div className="gh-empty"><div><PackageSearch size={32}/></div><h3>{products.length===0?"نعمل على تجهيز الكتالوج":"لم نعثر على نتائج مطابقة"}</h3><p>{products.length===0?"قاعدة البيانات جاهزة لاستقبال منتجات الموردين. يمكنك إرسال طلب القطعة وسنساعدك في الوصول إليها.":"جرّب رقماً أو اسماً آخر، أو أرسل طلباً خاصاً بالقطعة."}</p><button onClick={openRequest}>أرسل طلب قطعة <ArrowLeft size={15}/></button></div>}
     </section>
