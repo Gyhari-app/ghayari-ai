@@ -129,3 +129,27 @@ export function validatePartRequest(input: { partName: string; phone: string; no
   if (charCount(notes) > 2000) return { ok: false, error: "الملاحظات طويلة جداً (الحد الأقصى ٢٠٠٠ حرف)" };
   return { ok: true, value: { partName, phone, notes: notes || null } };
 }
+
+export function vehicleLabel(v: { make: string; model: string; year: number | null }): string {
+  return [v.make, v.model, v.year].filter(Boolean).join(" ");
+}
+
+/** Why the request cannot be sent yet for this car selection, or null. */
+export function carBlocker(hasVehicle: boolean, addingCar: boolean): string | null {
+  // An open add-car form means the customer may expect the new car, not the selected one.
+  if (addingCar) return "احفظ السيارة الجديدة أو أغلق نموذج الإضافة قبل إرسال الطلب.";
+  if (!hasVehicle) return "احفظ سيارتك أولاً ثم أرسل الطلب.";
+  return null;
+}
+
+/** "earlier": this id was saved by a previous attempt, so what is stored may predate later edits. */
+export function insertOutcome(error: { code?: string } | null): "new" | "earlier" | "failed" {
+  if (!error) return "new";
+  return error.code === "23505" ? "earlier" : "failed";
+}
+
+export function sentMessage(earlier: boolean): string {
+  return earlier
+    ? "أُرسلت النسخة السابقة من طلبك. أي تعديل على السيارة أو بيانات الطلب بعد المحاولة الأولى لم يُحفظ."
+    : "وصل طلبك بنجاح.";
+}

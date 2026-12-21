@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { validateVehicle } from "@/lib/requests";
+import { validateVehicle, vehicleLabel } from "@/lib/requests";
 import { authUserId } from "@/lib/supplier-inbox";
 
 export type Vehicle = { id: string; make: string; model: string; year: number | null };
@@ -47,7 +47,7 @@ export function useVehicles(userId: string | undefined) {
 
 const emptyCar = { make: "", model: "", year: "" };
 
-export function MyCar({ onSelect }: { onSelect: (vehicleId: string) => void }) {
+export function MyCar({ onSelect, onAddingChange }: { onSelect: (vehicleId: string) => void; onAddingChange?: (adding: boolean) => void }) {
   const userId = useCustomer().data?.id;
   const vehicles = useVehicles(userId);
   const [picked, setPicked] = useState<string | null>(null);
@@ -63,6 +63,9 @@ export function MyCar({ onSelect }: { onSelect: (vehicleId: string) => void }) {
   useEffect(() => {
     if (selected) onSelect(selected);
   }, [selected, onSelect]);
+  useEffect(() => {
+    onAddingChange?.(adding);
+  }, [adding, onAddingChange]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +109,7 @@ export function MyCar({ onSelect }: { onSelect: (vehicleId: string) => void }) {
         <div role="group" aria-label="اختر سيارتك" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {list.map((v) => (
             <button key={v.id} type="button" aria-pressed={v.id === selected} onClick={() => setPicked(v.id)} className={v.id === selected ? "gh-link-button" : "gh-outline-button"} style={{ minHeight: 44 }}>
-              {[v.make, v.model, v.year].filter(Boolean).join(" ")}
+              {vehicleLabel(v)}
             </button>
           ))}
           <button type="button" className="gh-outline-button" style={{ minHeight: 44 }} aria-expanded={adding} onClick={() => { setMessage(""); setAdding(!adding); }}>{adding ? "إلغاء" : "إضافة سيارة أخرى"}</button>

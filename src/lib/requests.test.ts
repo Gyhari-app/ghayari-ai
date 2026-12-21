@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   availabilityLabel,
+  carBlocker,
+  insertOutcome,
+  sentMessage,
+  vehicleLabel,
   fitmentLabel,
   nextStatusOnReply,
   priceLabel,
@@ -237,5 +241,38 @@ describe("validatePartRequest", () => {
     expect(validatePartRequest({ ...input, phone: " 123456 " }).ok).toBe(false);
     expect(validatePartRequest({ ...input, phone: "1".repeat(33) }).ok).toBe(false);
     expect(validatePartRequest({ ...input, notes: "a".repeat(2001) }).ok).toBe(false);
+  });
+});
+
+describe("vehicleLabel", () => {
+  it("omits a missing year", () => {
+    expect(vehicleLabel({ make: "تويوتا", model: "كامري", year: 2020 })).toBe("تويوتا كامري 2020");
+    expect(vehicleLabel({ make: "تويوتا", model: "كامري", year: null })).toBe("تويوتا كامري");
+  });
+});
+
+describe("carBlocker", () => {
+  it("blocks while a new car is unsaved, even with a car selected", () => {
+    expect(carBlocker(true, true)).toContain("احفظ السيارة الجديدة");
+  });
+  it("blocks without a car", () => {
+    expect(carBlocker(false, false)).toContain("احفظ سيارتك");
+  });
+  it("allows a selected car with the add form closed", () => {
+    expect(carBlocker(true, false)).toBeNull();
+  });
+});
+
+describe("insertOutcome and sentMessage", () => {
+  it("separates a new insert, an earlier one and a failure", () => {
+    expect(insertOutcome(null)).toBe("new");
+    expect(insertOutcome({ code: "23505" })).toBe("earlier");
+    expect(insertOutcome({ code: "42501" })).toBe("failed");
+    expect(insertOutcome({})).toBe("failed");
+  });
+  it("does not report plain success for an earlier version", () => {
+    expect(sentMessage(true)).toContain("النسخة السابقة");
+    expect(sentMessage(true)).not.toContain("بنجاح");
+    expect(sentMessage(false)).toBe("وصل طلبك بنجاح.");
   });
 });

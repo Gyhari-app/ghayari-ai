@@ -3,7 +3,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { validatePartRequest, validatePhoto } from "@/lib/requests";
+import { carBlocker, insertOutcome, sentMessage, validatePartRequest, validatePhoto, vehicleLabel } from "@/lib/requests";
 import { attachPhoto, newId, photoPath, type PhotoClient } from "@/lib/request-photo";
 import { MyCar, useCustomer, useVehicles, type Customer } from "@/components/garage/my-car";
 
@@ -43,12 +43,13 @@ async function sendPhoto(userId: string, requestId: string, file: File, path: st
 function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const vehicle = useVehicles(customer.id).data?.find((v) => v.id === vehicleId);
+  const [addingCar, setAddingCar] = useState(false);
   const [fields, setFields] = useState(emptyFields);
   const [photo, setPhoto] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  /** Set once the request is saved but its photo is not. */
-  const [saved, setSaved] = useState<{ requestId: string; photoError: string | null } | null>(null);
+  /** Set once the request is saved. */
+  const [saved, setSaved] = useState<{ requestId: string; earlier: boolean; photoError: string | null } | null>(null);
   const sending = useRef(false);
   // Kept across retries: if a response is lost after the insert, the same id cannot create a second request.
   const requestIdRef = useRef<string | null>(null);
@@ -62,14 +63,15 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
   }
 
   /** Attaches the chosen photo to an existing request, then reports it as sent. */
-  async function finish(requestId: string) {
+  async function finish(requestId: string, earlier: boolean) {
     if (photo) {
       if (photoRef.current?.file !== photo) photoRef.current = { file: photo, path: photoPath(customer.id, requestId, newId(), photo.type) };
       const photoError = await sendPhoto(customer.id, requestId, photo, photoRef.current.path);
-      if (photoError) { setSaved({ requestId, photoError }); return; }
+      if (photoError) { setSaved({ requestId, earlier, photoError }); return; }
     }
-    setSaved({ requestId, photoError: null });
-    onSent(requestId);
+    setSaved({ requestId, earlier, photoError: null });
+    // Stay here for an earlier version so the customer reads that later edits were dropped.
+    if (!earlier) onSent(requestId);
   }
 
   async function guarded(work: () => Promise<void>) {
@@ -90,7 +92,8 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void guarded(async () => {
-      if (!vehicle) { setMessage("احفظ سيارتك أولاً ثم أرسل الطلب."); return; }
+      const blocker = carBlocker(Boolean(vehicle), addingCar);
+      if (blocker || !vehicle) { setMessage(blocker ?? ""); return; }
       const checked = validatePartRequest(fields);
       if (!checked.ok) { setMessage(checked.error); return; }
       const supabase = createClient();
@@ -111,9 +114,9 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
         service_area: "abu_dhabi",
         fulfillment_type: "delivery",
       });
-      // 23505: an earlier attempt with this id was already saved.
-      if (error && error.code !== "23505") { setMessage("تعذر إرسال الطلب. تأكد من بيانات حسابك وحاول مرة أخرى."); return; }
-      await finish(requestId);
+      const outcome = insertOutcome(error);
+      if (outcome === "failed") { setMessage("تعذر إرسال الطلب. تأكد من بيانات حسابك وحاول مرة أخرى."); return; }
+      await finish(requestId, outcome === "earlier");
     });
   }
 
@@ -126,18 +129,24 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
     setMessage("");
   }
 
-  const photoInput = <input type="file" accept={PHOTO_ACCEPT} onChange={choosePhoto} disabled={busy} style={{ minHeight: 44 }} />;
+  // A remounted file input looks empty, so name the file that is still held.
+  const photoInput = (
+    <>
+      <input type="file" accept={PHOTO_ACCEPT} onChange={choosePhoto} disabled={busy} style={{ minHeight: 44 }} />
+      {photo && <span>الصورة المختارة: <bdi>{photo.name}</bdi></span>}
+    </>
+  );
 
   if (saved) {
     return (
       <div>
-        <div className="gh-signed-in" role="status">وصل طلبك بنجاح.</div>
+        <div className={saved.earlier ? "gh-form-message" : "gh-signed-in"} role="status">{sentMessage(saved.earlier)}</div>
         {saved.photoError && (
           <div className="gh-request-form">
             <div className="gh-form-message full" role="alert">طلبك محفوظ، لكن لم تُرفق الصورة: {saved.photoError}</div>
             <label className="full">اختر صورة أخرى أو أعد المحاولة{photoInput}</label>
             {message && <div className="gh-form-message full" role="alert">{message}</div>}
-            <button type="button" className="gh-submit" disabled={busy || !photo} onClick={() => void guarded(() => finish(saved.requestId))}>{busy ? "جارٍ الرفع…" : "إعادة رفع الصورة"}</button>
+            <button type="button" className="gh-submit" disabled={busy || !photo} onClick={() => void guarded(() => finish(saved.requestId, saved.earlier))}>{busy ? "جارٍ الرفع…" : "إعادة رفع الصورة"}</button>
           </div>
         )}
         <Link href={`/requests/${saved.requestId}`} style={linkStyle}>متابعة الطلب</Link>
@@ -149,13 +158,15 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
   return (
     <>
       {customer.email && <div className="gh-signed-in">مسجل الدخول: {customer.email}</div>}
-      <MyCar onSelect={setVehicleId} />
+      <MyCar onSelect={setVehicleId} onAddingChange={setAddingCar} />
       <form onSubmit={submit} className="gh-request-form" noValidate>
         <label className="full">القطعة المطلوبة<input required maxLength={200} value={fields.partName} onChange={(e) => setFields({ ...fields, partName: e.target.value })} placeholder="مثال: صدام أمامي" style={{ minHeight: 44 }} /></label>
         <label className="full">صورة القطعة (اختياري){photoInput}</label>
         <label className="full">رقم الهاتف<input required type="tel" value={fields.phone} onChange={(e) => setFields({ ...fields, phone: e.target.value })} placeholder="+971 5x xxx xxxx" dir="ltr" style={{ minHeight: 44 }} /></label>
         <label className="full">ملاحظات إضافية (اختياري)<textarea maxLength={2000} value={fields.notes} onChange={(e) => setFields({ ...fields, notes: e.target.value })} placeholder="رقم القطعة أو تفاصيل إضافية…" /></label>
         {message && <div className="gh-form-message full" role="alert">{message}</div>}
+        {vehicle && !addingCar && <div className="gh-signed-in full">الطلب لسيارة: <b>{vehicleLabel(vehicle)}</b></div>}
+        {addingCar && <div className="gh-login-note full">{carBlocker(true, true)}</div>}
         <button className="gh-submit" disabled={busy}>{busy ? "جارٍ إرسال الطلب…" : "إرسال طلب القطعة"}</button>
       </form>
     </>
