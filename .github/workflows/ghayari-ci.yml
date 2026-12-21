@@ -6,6 +6,16 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ghayari-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -16,10 +26,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: TypeScript and production build
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Production build
         run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key-for-build-only
-      - name: Lint
-        run: npm run lint
