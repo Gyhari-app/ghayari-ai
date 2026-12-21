@@ -60,6 +60,8 @@ function normalizeDigits(value: string): string {
 
 const NOTE_MAX = 1000;
 const PRICE_MAX = 1_000_000;
+/** Matches part_request_replies_lead_time_check. */
+const LEAD_TIME_MAX_HOURS = 8760;
 
 export function validateReply(input: { price: string; leadTimeHours: string; note: string }):
   | { ok: true; value: { price: number | null; leadTimeHours: number | null; note: string } }
@@ -79,7 +81,7 @@ export function validateReply(input: { price: string; leadTimeHours: string; not
   if (leadText !== "") {
     if (!/^\d+$/.test(leadText)) return { ok: false, error: "مدة التجهيز يجب أن تكون عدداً صحيحاً من الساعات" };
     leadTimeHours = Number(leadText);
-    if (!Number.isSafeInteger(leadTimeHours)) return { ok: false, error: "مدة التجهيز كبيرة جداً" };
+    if (leadTimeHours > LEAD_TIME_MAX_HOURS) return { ok: false, error: "مدة التجهيز كبيرة جداً (الحد الأقصى ٨٧٦٠ ساعة)" };
   }
 
   const note = input.note.replace(BIDI_MARKS, "").trim();

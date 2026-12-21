@@ -157,12 +157,16 @@ describe("validateReply", () => {
     expect(validateReply({ ...base, price: "1000000.01" }).ok).toBe(false);
     expect(validateReply({ ...base, price: "10000000" }).ok).toBe(false);
   });
+  it("caps lead time at the database maximum of 8760 hours", () => {
+    expect(validateReply({ ...base, leadTimeHours: "8760" }).ok).toBe(true);
+    expect(validateReply({ ...base, leadTimeHours: "8761" })).toEqual({ ok: false, error: "مدة التجهيز كبيرة جداً (الحد الأقصى ٨٧٦٠ ساعة)" });
+  });
   it("rejects lead times beyond the safe integer range", () => {
     const r = validateReply({ ...base, leadTimeHours: "9".repeat(30) });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/[\u0600-\u06FF]/);
     expect(validateReply({ ...base, leadTimeHours: "9007199254740992" }).ok).toBe(false);
-    expect(validateReply({ ...base, leadTimeHours: "9007199254740991" }).ok).toBe(true);
+    expect(validateReply({ ...base, leadTimeHours: "9007199254740991" }).ok).toBe(false);
   });
   it("strips bidi marks from price, lead time and note", () => {
     const r = validateReply({ price: "\u200F٢٥٠\u200E", leadTimeHours: "\u200E24\u200F", note: "\u200Fمرحبا\u200E" });

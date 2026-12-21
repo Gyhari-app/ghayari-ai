@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contactResult, replyInsertErrorMessage } from "./supplier-inbox";
+import { authUserId, contactResult, replyInsertErrorMessage, withdrawErrorMessage } from "./supplier-inbox";
 
 describe("replyInsertErrorMessage", () => {
   it("maps unique violation to the duplicate-reply message", () => {
@@ -19,5 +19,29 @@ describe("contactResult", () => {
   });
   it("reports errors", () => {
     expect(contactResult("+971", true).ok).toBe(false);
+  });
+});
+
+describe("authUserId", () => {
+  it("returns the user id", () => {
+    expect(authUserId("u1", null)).toBe("u1");
+  });
+  it("treats a missing session as signed out", () => {
+    expect(authUserId(null, { name: "AuthSessionMissingError" })).toBeNull();
+  });
+  it("throws on any other auth error", () => {
+    expect(() => authUserId(null, { name: "AuthRetryableFetchError" })).toThrow();
+  });
+});
+
+describe("withdrawErrorMessage", () => {
+  it("is silent when a row was updated", () => {
+    expect(withdrawErrorMessage(1, false)).toBeNull();
+  });
+  it("explains a zero-row update", () => {
+    expect(withdrawErrorMessage(0, false)).toContain("لم يتم سحب العرض");
+  });
+  it("reports errors", () => {
+    expect(withdrawErrorMessage(0, true)).toContain("تعذر سحب العرض");
   });
 });

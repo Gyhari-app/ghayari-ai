@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import {
   availabilityLabel,
@@ -12,7 +13,7 @@ import {
   type Availability,
   type RequestStatus,
 } from "@/lib/requests";
-import { contactResult, replyInsertErrorMessage } from "@/lib/supplier-inbox";
+import { authUserId, contactResult, replyInsertErrorMessage, withdrawErrorMessage } from "@/lib/supplier-inbox";
 
 type RequestRow = {
   id: string;
@@ -38,7 +39,6 @@ type ReplyRow = {
   status: "sent" | "chosen" | "declined" | "withdrawn";
 };
 type InboxData =
-  | { state: "signed_out" }
   | { state: "not_approved" }
   | { state: "approved"; open: RequestRow[]; won: WonRow[]; replies: ReplyRow[] };
 
@@ -51,16 +51,20 @@ const replyStatusLabel: Record<ReplyRow["status"], string> = {
 
 const requestColumns = "id,part_name,vehicle_make,vehicle_model,vehicle_year,service_area,fulfillment_type,notes,status,created_at";
 
-async function loadInbox(): Promise<InboxData> {
+async function loadUserId(): Promise<string | null> {
+  const { data, error } = await createClient().auth.getUser();
+  return authUserId(data.user?.id, error);
+}
+
+async function loadInbox([, userId]: readonly [string, string]): Promise<InboxData> {
   const supabase = createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return { state: "signed_out" };
-  const { data: app } = await supabase
+  const { data: app, error: appError } = await supabase
     .from("supplier_applications")
     .select("status")
-    .eq("user_id", auth.user.id)
+    .eq("user_id", userId)
     .eq("status", "approved")
     .maybeSingle();
+  if (appError) throw appError;
   if (!app) return { state: "not_approved" };
   const [open, won, replies] = await Promise.all([
     supabase.from("supplier_open_requests").select(requestColumns).order("created_at", { ascending: false }),
@@ -68,7 +72,7 @@ async function loadInbox(): Promise<InboxData> {
     supabase
       .from("part_request_replies")
       .select("id,request_id,price,currency_code,availability_status,lead_time_hours,note,status")
-      .eq("supplier_user_id", auth.user.id),
+      .eq("supplier_user_id", userId),
   ]);
   if (open.error) throw open.error;
   if (won.error) throw won.error;
@@ -96,7 +100,7 @@ function RequestSummary({ r }: { r: RequestRow }) {
   );
 }
 
-function ReplyForm({ requestId, onDone }: { requestId: string; onDone: () => void }) {
+function ReplyForm({ requestId, onDone, onDuplicate }: { requestId: string; onDone: () => void; onDuplicate: (message: string) => void }) {
   const [price, setPrice] = useState("");
   const [availability, setAvailability] = useState<Availability>("unknown");
   const [lead, setLead] = useState("");
@@ -122,7 +126,12 @@ function ReplyForm({ requestId, onDone }: { requestId: string; onDone: () => voi
       note: checked.value.note || null,
     });
     setBusy(false);
-    if (error) { setMessage(replyInsertErrorMessage(error.code)); if (error.code === "23505") onDone(); return; }
+    if (error) {
+      // The duplicate message goes to the parent: this form is replaced by the existing reply.
+      if (error.code === "23505") onDuplicate(replyInsertErrorMessage(error.code));
+      else setMessage(replyInsertErrorMessage(error.code));
+      return;
+    }
     onDone();
   }
 
@@ -172,31 +181,75 @@ function WonCard({ r }: { r: WonRow }) {
   );
 }
 
-export function SupplierInbox() {
-  const { data, error, isLoading, mutate } = useSWR<InboxData>("supplier-inbox", loadInbox);
-  const [openForm, setOpenForm] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
+function WithdrawReply({ replyId, onResult }: { replyId: string; onResult: (message: string | null) => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  async function withdraw(replyId: string) {
-    setNotice("");
-    const { error: err } = await createClient().from("part_request_replies").update({ status: "withdrawn" }).eq("id", replyId);
-    if (err) setNotice("تعذر سحب العرض. حاول مجدداً.");
-    await mutate();
+  async function withdraw() {
+    setBusy(true);
+    const { data, error } = await createClient().from("part_request_replies").update({ status: "withdrawn" }).eq("id", replyId).select("id");
+    await onResult(withdrawErrorMessage(data?.length ?? 0, Boolean(error)));
+    setBusy(false);
+    setConfirming(false);
   }
 
+  if (!confirming) {
+    return <button type="button" className="supplier-submit" onClick={() => setConfirming(true)} style={{ minHeight: 44, marginTop: 8, width: "100%" }}>سحب العرض</button>;
+  }
+  return (
+    <div role="group" aria-label="تأكيد سحب العرض">
+      <div className="supplier-message">سحب العرض نهائي: لا يمكن التراجع عنه، ولن تتمكن من إرسال عرض جديد لهذا الطلب.</div>
+      <button type="button" className="supplier-submit" onClick={withdraw} disabled={busy} style={{ minHeight: 44, width: "100%" }}>{busy ? "جارٍ السحب…" : "تأكيد سحب العرض"}</button>
+      <button type="button" className="supplier-submit" onClick={() => setConfirming(false)} disabled={busy} style={{ minHeight: 44, marginTop: 8, width: "100%", background: "white", color: "var(--green)", border: "1px solid var(--line)" }}>إلغاء</button>
+    </div>
+  );
+}
+
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="supplier-message" role="alert">
+      تعذر تحميل الطلبات. تحقق من الاتصال وحاول مجدداً.
+      <button type="button" className="supplier-submit" onClick={onRetry} style={{ minHeight: 44, marginTop: 8, width: "100%" }}>إعادة المحاولة</button>
+    </div>
+  );
+}
+
+export function SupplierInbox() {
+  const auth = useSWR("supplier-auth", loadUserId);
+  const userId = auth.data;
+  const inbox = useSWR(userId ? (["supplier-inbox", userId] as const) : null, loadInbox);
+  const { data } = inbox;
+  const [openForm, setOpenForm] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ requestId: string; text: string } | null>(null);
+  const mutateAuth = auth.mutate;
+
+  // Follow sign-in/out and account switches so the inbox key always matches the current user.
+  useEffect(() => {
+    const { data: listener } = createClient().auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
+      void mutateAuth(session?.user.id ?? null, { revalidate: false });
+    });
+    return () => listener.subscription.unsubscribe();
+  }, [mutateAuth]);
+
+  function retry() {
+    void auth.mutate();
+    void inbox.mutate();
+  }
+
+  // Cached data wins over errors: a failed revalidation must not unmount open forms.
+  const failed = Boolean(auth.error || inbox.error);
   let body;
-  if (isLoading) body = <p>جارٍ التحميل…</p>;
-  else if (error) body = <div className="supplier-message" role="alert">تعذر تحميل الطلبات. حاول مجدداً.</div>;
-  else if (!data || data.state === "signed_out") body = <div className="supplier-message">سجّل الدخول أولاً</div>;
+  if (userId === null) body = <div className="supplier-message">سجّل الدخول أولاً</div>;
+  else if (!data) body = failed ? <LoadError onRetry={retry} /> : <p>جارٍ التحميل…</p>;
   else if (data.state === "not_approved") body = <div className="supplier-message">حسابك غير معتمد كمورد بعد. <Link href="/suppliers" style={{ display: "inline-block", minHeight: 44, lineHeight: "44px" }}>قدّم طلب الانضمام</Link></div>;
   else {
     const mine = new Map(data.replies.map((x) => [x.request_id, x]));
     body = (
       <>
-        {notice && <div className="supplier-message" role="alert">{notice}</div>}
+        {notice && !data.open.some((r) => r.id === notice.requestId) && <div className="supplier-message" role="alert">{notice.text}</div>}
         <section aria-labelledby="won-h">
           <h2 id="won-h">طلبات فزتَ بها</h2>
-          {data.won.length === 0 ? <p>لا توجد طلبات اخترك فيها العميل بعد.</p> : data.won.map((r) => <WonCard key={r.id} r={r} />)}
+          {data.won.length === 0 ? <p>لا توجد طلبات اختارك فيها العميل بعد.</p> : data.won.map((r) => <WonCard key={r.id} r={r} />)}
         </section>
         <section aria-labelledby="open-h">
           <h2 id="open-h">طلبات مفتوحة</h2>
@@ -205,16 +258,29 @@ export function SupplierInbox() {
             return (
               <article key={r.id} className="supplier-form-card" style={{ margin: "12px 0" }}>
                 <RequestSummary r={r} />
+                {notice?.requestId === r.id && <div className="supplier-message" role="alert">{notice.text}</div>}
                 {reply ? (
                   <div>
                     <p>عرضك: {priceLabel(reply.price, reply.currency_code)} · {availabilityLabel[reply.availability_status] ?? reply.availability_status}{reply.lead_time_hours !== null ? ` · ${reply.lead_time_hours} ساعة` : ""}</p>
                     <small>{replyStatusLabel[reply.status]}</small>
-                    {reply.status === "sent" && <button className="supplier-submit" onClick={() => withdraw(reply.id)} style={{ minHeight: 44, marginTop: 8 }}>سحب العرض</button>}
+                    {reply.status === "sent" && (
+                      <WithdrawReply
+                        replyId={reply.id}
+                        onResult={async (text) => {
+                          setNotice(text ? { requestId: r.id, text } : null);
+                          await inbox.mutate();
+                        }}
+                      />
+                    )}
                   </div>
                 ) : openForm === r.id ? (
-                  <ReplyForm requestId={r.id} onDone={() => { setOpenForm(null); void mutate(); }} />
+                  <ReplyForm
+                    requestId={r.id}
+                    onDone={() => { setOpenForm(null); void inbox.mutate(); }}
+                    onDuplicate={(text) => { setNotice({ requestId: r.id, text }); setOpenForm(null); void inbox.mutate(); }}
+                  />
                 ) : (
-                  <button className="supplier-submit" onClick={() => setOpenForm(r.id)} style={{ minHeight: 44 }}>إرسال عرض</button>
+                  <button className="supplier-submit" onClick={() => { setNotice(null); setOpenForm(r.id); }} style={{ minHeight: 44 }}>إرسال عرض</button>
                 )}
               </article>
             );
@@ -226,8 +292,9 @@ export function SupplierInbox() {
 
   return (
     <main className="supplier-page" dir="rtl">
-      <header className="supplier-header"><Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link></header>
+      <header className="supplier-header"><Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><span>غ</span><b>غياري</b></Link></header>
       <h1>طلبات القطع</h1>
+      {data && failed && <LoadError onRetry={retry} />}
       {body}
     </main>
   );

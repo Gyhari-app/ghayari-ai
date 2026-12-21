@@ -16,3 +16,16 @@ export function contactResult(
   if (!value) return { ok: false, message: "رقم العميل غير متاح لك. يظهر الرقم فقط للمورد الذي اختاره العميل." };
   return { ok: true, phone: value };
 }
+
+/** getUser() reports a missing session as an error; that one means signed out, any other is a failure. */
+export function authUserId(userId: string | null | undefined, error: { name: string } | null): string | null {
+  if (error && error.name !== "AuthSessionMissingError") throw error;
+  return userId ?? null;
+}
+
+/** An update that matches no row (no longer 'sent', or blocked by RLS) returns no error, only an empty list. */
+export function withdrawErrorMessage(updatedRows: number, hadError: boolean): string | null {
+  if (hadError) return "تعذر سحب العرض. حاول مجدداً.";
+  if (updatedRows === 0) return "لم يتم سحب العرض. ربما تغيرت حالته، مثلاً اختاره العميل أو رفضه.";
+  return null;
+}
