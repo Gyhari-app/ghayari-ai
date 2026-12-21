@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { carBlocker, insertOutcome, sentMessage, validatePartRequest, validatePhoto, vehicleLabel } from "@/lib/requests";
 import { attachPhoto, newId, photoPath, type PhotoClient } from "@/lib/request-photo";
+import { AiAssist } from "@/components/garage/ai-assist";
+import { applyDraft, hasTypedContent } from "@/lib/ai/media";
 import { MyCar, useCustomer, useVehicles, type Customer } from "@/components/garage/my-car";
 
 type Props = { onSent: (requestId: string) => void };
@@ -162,6 +164,13 @@ function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
       <form onSubmit={submit} className="gh-request-form" noValidate>
         <label className="full">القطعة المطلوبة<input required maxLength={200} value={fields.partName} onChange={(e) => setFields({ ...fields, partName: e.target.value })} placeholder="مثال: صدام أمامي" style={{ minHeight: 44 }} /></label>
         <label className="full">صورة القطعة (اختياري){photoInput}</label>
+        <AiAssist
+          text={[fields.partName, fields.notes].filter((v) => v.trim()).join("\n")}
+          photo={photo}
+          hasTypedContent={hasTypedContent(fields)}
+          disabled={busy}
+          onDraft={(draft) => setFields((current) => applyDraft(current, draft))}
+        />
         <label className="full">رقم الهاتف<input required type="tel" value={fields.phone} onChange={(e) => setFields({ ...fields, phone: e.target.value })} placeholder="+971 5x xxx xxxx" dir="ltr" style={{ minHeight: 44 }} /></label>
         <label className="full">ملاحظات إضافية (اختياري)<textarea maxLength={2000} value={fields.notes} onChange={(e) => setFields({ ...fields, notes: e.target.value })} placeholder="رقم القطعة أو تفاصيل إضافية…" /></label>
         {message && <div className="gh-form-message full" role="alert">{message}</div>}
