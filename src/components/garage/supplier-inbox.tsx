@@ -1,0 +1,234 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import useSWR from "swr";
+import { createClient } from "@/lib/supabase/client";
+import {
+  availabilityLabel,
+  priceLabel,
+  requestStatusLabel,
+  validateReply,
+  type Availability,
+  type RequestStatus,
+} from "@/lib/requests";
+import { contactResult, replyInsertErrorMessage } from "@/lib/supplier-inbox";
+
+type RequestRow = {
+  id: string;
+  part_name: string;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  vehicle_year: number | null;
+  service_area: string | null;
+  fulfillment_type: string | null;
+  notes: string | null;
+  status: RequestStatus;
+  created_at: string;
+};
+type WonRow = RequestRow & { reply_id: string };
+type ReplyRow = {
+  id: string;
+  request_id: string;
+  price: number | null;
+  currency_code: string;
+  availability_status: Availability;
+  lead_time_hours: number | null;
+  note: string | null;
+  status: "sent" | "chosen" | "declined" | "withdrawn";
+};
+type InboxData =
+  | { state: "signed_out" }
+  | { state: "not_approved" }
+  | { state: "approved"; open: RequestRow[]; won: WonRow[]; replies: ReplyRow[] };
+
+const replyStatusLabel: Record<ReplyRow["status"], string> = {
+  sent: "تم الإرسال",
+  chosen: "تم اختيارك",
+  declined: "لم يتم اختيارك",
+  withdrawn: "تم سحب العرض",
+};
+
+const requestColumns = "id,part_name,vehicle_make,vehicle_model,vehicle_year,service_area,fulfillment_type,notes,status,created_at";
+
+async function loadInbox(): Promise<InboxData> {
+  const supabase = createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { state: "signed_out" };
+  const { data: app } = await supabase
+    .from("supplier_applications")
+    .select("status")
+    .eq("user_id", auth.user.id)
+    .eq("status", "approved")
+    .maybeSingle();
+  if (!app) return { state: "not_approved" };
+  const [open, won, replies] = await Promise.all([
+    supabase.from("supplier_open_requests").select(requestColumns).order("created_at", { ascending: false }),
+    supabase.from("supplier_won_requests").select(`${requestColumns},reply_id`).order("created_at", { ascending: false }),
+    supabase
+      .from("part_request_replies")
+      .select("id,request_id,price,currency_code,availability_status,lead_time_hours,note,status")
+      .eq("supplier_user_id", auth.user.id),
+  ]);
+  if (open.error) throw open.error;
+  if (won.error) throw won.error;
+  if (replies.error) throw replies.error;
+  return {
+    state: "approved",
+    open: (open.data ?? []) as unknown as RequestRow[],
+    won: (won.data ?? []) as unknown as WonRow[],
+    replies: (replies.data ?? []) as unknown as ReplyRow[],
+  };
+}
+
+function vehicleText(r: RequestRow) {
+  return [r.vehicle_make, r.vehicle_model, r.vehicle_year].filter(Boolean).join(" ") || "المركبة غير محددة";
+}
+
+function RequestSummary({ r }: { r: RequestRow }) {
+  return (
+    <div>
+      <h3>{r.part_name}</h3>
+      <p>{vehicleText(r)}{r.service_area ? ` · ${r.service_area}` : ""}</p>
+      {r.notes && <p>{r.notes}</p>}
+      <small>الحالة: {requestStatusLabel[r.status] ?? r.status}</small>
+    </div>
+  );
+}
+
+function ReplyForm({ requestId, onDone }: { requestId: string; onDone: () => void }) {
+  const [price, setPrice] = useState("");
+  const [availability, setAvailability] = useState<Availability>("unknown");
+  const [lead, setLead] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    const checked = validateReply({ price, leadTimeHours: lead, note });
+    if (!checked.ok) { setMessage(checked.error); return; }
+    setBusy(true);
+    const supabase = createClient();
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) { setBusy(false); setMessage("سجّل الدخول أولاً"); return; }
+    const { error } = await supabase.from("part_request_replies").insert({
+      request_id: requestId,
+      supplier_user_id: auth.user.id,
+      price: checked.value.price,
+      availability_status: availability,
+      lead_time_hours: checked.value.leadTimeHours,
+      note: checked.value.note || null,
+    });
+    setBusy(false);
+    if (error) { setMessage(replyInsertErrorMessage(error.code)); if (error.code === "23505") onDone(); return; }
+    onDone();
+  }
+
+  return (
+    <form className="supplier-form" onSubmit={submit}>
+      <label>السعر بالدرهم (اختياري)
+        <input inputMode="decimal" dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="اتركه فارغاً إن لم تحدد سعراً" style={{ minHeight: 44 }} />
+      </label>
+      <label>التوفر
+        <select value={availability} onChange={(e) => setAvailability(e.target.value as Availability)} style={{ minHeight: 44 }}>
+          {(Object.keys(availabilityLabel) as Availability[]).map((k) => <option key={k} value={k}>{availabilityLabel[k]}</option>)}
+        </select>
+      </label>
+      <label>مدة التجهيز بالساعات (اختياري)
+        <input inputMode="numeric" dir="ltr" value={lead} onChange={(e) => setLead(e.target.value)} style={{ minHeight: 44 }} />
+      </label>
+      <label className="supplier-full">ملاحظة (اختياري)
+        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+      </label>
+      {message && <div className="supplier-message supplier-full" role="alert">{message}</div>}
+      <button className="supplier-submit" disabled={busy} style={{ minHeight: 44 }}>{busy ? "جارٍ الإرسال…" : "إرسال العرض"}</button>
+    </form>
+  );
+}
+
+function WonCard({ r }: { r: WonRow }) {
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function reveal() {
+    setBusy(true); setMessage("");
+    const { data, error } = await createClient().rpc("request_contact", { p_request_id: r.id });
+    setBusy(false);
+    const result = contactResult(typeof data === "string" ? data : null, Boolean(error));
+    if (result.ok) setPhone(result.phone); else setMessage(result.message);
+  }
+
+  return (
+    <article className="supplier-form-card" style={{ margin: "12px 0" }}>
+      <RequestSummary r={r} />
+      {phone
+        ? <p>رقم العميل: <b dir="ltr">{phone}</b></p>
+        : <button className="supplier-submit" onClick={reveal} disabled={busy} style={{ minHeight: 44 }}>{busy ? "جارٍ الجلب…" : "عرض رقم العميل"}</button>}
+      {message && <div className="supplier-message" role="alert">{message}</div>}
+    </article>
+  );
+}
+
+export function SupplierInbox() {
+  const { data, error, isLoading, mutate } = useSWR<InboxData>("supplier-inbox", loadInbox);
+  const [openForm, setOpenForm] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+
+  async function withdraw(replyId: string) {
+    setNotice("");
+    const { error: err } = await createClient().from("part_request_replies").update({ status: "withdrawn" }).eq("id", replyId);
+    if (err) setNotice("تعذر سحب العرض. حاول مجدداً.");
+    await mutate();
+  }
+
+  let body;
+  if (isLoading) body = <p>جارٍ التحميل…</p>;
+  else if (error) body = <div className="supplier-message" role="alert">تعذر تحميل الطلبات. حاول مجدداً.</div>;
+  else if (!data || data.state === "signed_out") body = <div className="supplier-message">سجّل الدخول أولاً</div>;
+  else if (data.state === "not_approved") body = <div className="supplier-message">حسابك غير معتمد كمورد بعد. <Link href="/suppliers" style={{ display: "inline-block", minHeight: 44, lineHeight: "44px" }}>قدّم طلب الانضمام</Link></div>;
+  else {
+    const mine = new Map(data.replies.map((x) => [x.request_id, x]));
+    body = (
+      <>
+        {notice && <div className="supplier-message" role="alert">{notice}</div>}
+        <section aria-labelledby="won-h">
+          <h2 id="won-h">طلبات فزتَ بها</h2>
+          {data.won.length === 0 ? <p>لا توجد طلبات اخترك فيها العميل بعد.</p> : data.won.map((r) => <WonCard key={r.id} r={r} />)}
+        </section>
+        <section aria-labelledby="open-h">
+          <h2 id="open-h">طلبات مفتوحة</h2>
+          {data.open.length === 0 ? <p>لا توجد طلبات مفتوحة حالياً.</p> : data.open.map((r) => {
+            const reply = mine.get(r.id);
+            return (
+              <article key={r.id} className="supplier-form-card" style={{ margin: "12px 0" }}>
+                <RequestSummary r={r} />
+                {reply ? (
+                  <div>
+                    <p>عرضك: {priceLabel(reply.price, reply.currency_code)} · {availabilityLabel[reply.availability_status] ?? reply.availability_status}{reply.lead_time_hours !== null ? ` · ${reply.lead_time_hours} ساعة` : ""}</p>
+                    <small>{replyStatusLabel[reply.status]}</small>
+                    {reply.status === "sent" && <button className="supplier-submit" onClick={() => withdraw(reply.id)} style={{ minHeight: 44, marginTop: 8 }}>سحب العرض</button>}
+                  </div>
+                ) : openForm === r.id ? (
+                  <ReplyForm requestId={r.id} onDone={() => { setOpenForm(null); void mutate(); }} />
+                ) : (
+                  <button className="supplier-submit" onClick={() => setOpenForm(r.id)} style={{ minHeight: 44 }}>إرسال عرض</button>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <main className="supplier-page" dir="rtl">
+      <header className="supplier-header"><Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link></header>
+      <h1>طلبات القطع</h1>
+      {body}
+    </main>
+  );
+}
