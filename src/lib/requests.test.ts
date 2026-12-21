@@ -69,6 +69,17 @@ describe("priceLabel", () => {
     expect(priceLabel(0)).not.toBe("السعر عند التواصل");
     expect(priceLabel(0).length).toBeGreaterThan(0);
   });
+  it("non-finite or missing price is treated like null", () => {
+    const onContact = priceLabel(null);
+    expect(priceLabel(Number.NaN)).toBe(onContact);
+    expect(priceLabel(undefined)).toBe(onContact);
+    expect(priceLabel(Number.POSITIVE_INFINITY)).toBe(onContact);
+    expect(priceLabel(Number.NEGATIVE_INFINITY)).toBe(onContact);
+  });
+  it("null currency falls back to the default currency", () => {
+    expect(priceLabel(250, null)).toBe(priceLabel(250));
+    expect(priceLabel(250, undefined)).toBe(priceLabel(250));
+  });
   it("formats a normal price with currency", () => {
     expect(priceLabel(250.5)).toMatch(/250/);
     expect(priceLabel(250, "USD")).not.toBe(priceLabel(250));
@@ -124,6 +135,39 @@ describe("validateReply", () => {
     expect(validateReply({ ...base, leadTimeHours: "1.5" }).ok).toBe(false);
     expect(validateReply({ ...base, leadTimeHours: "x" }).ok).toBe(false);
   });
+  it("never yields negative zero", () => {
+    for (const price of ["-0", "-0.00", "-٠"]) {
+      const r = validateReply({ ...base, price });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(Object.is(r.value.price, 0)).toBe(true);
+    }
+  });
+  it("uses the corrected wording for an invalid price", () => {
+    const r = validateReply({ ...base, price: "abc" });
+    expect(r).toEqual({ ok: false, error: "السعر غير صالح، أدخل رقماً صالحاً" });
+  });
+  it("huge digit strings get a clear bound error, not a misleading one", () => {
+    const huge = validateReply({ ...base, price: "9".repeat(400) });
+    expect(huge.ok).toBe(false);
+    if (!huge.ok) {
+      expect(huge.error).toMatch(/[\u0600-\u06FF]/);
+      expect(huge.error).not.toBe("السعر يجب أن يكون صفراً أو أكثر");
+    }
+    expect(validateReply({ ...base, price: "1000000" }).ok).toBe(true);
+    expect(validateReply({ ...base, price: "1000000.01" }).ok).toBe(false);
+    expect(validateReply({ ...base, price: "10000000" }).ok).toBe(false);
+  });
+  it("rejects lead times beyond the safe integer range", () => {
+    const r = validateReply({ ...base, leadTimeHours: "9".repeat(30) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/[\u0600-\u06FF]/);
+    expect(validateReply({ ...base, leadTimeHours: "9007199254740992" }).ok).toBe(false);
+    expect(validateReply({ ...base, leadTimeHours: "9007199254740991" }).ok).toBe(true);
+  });
+  it("strips bidi marks from price, lead time and note", () => {
+    const r = validateReply({ price: "\u200F٢٥٠\u200E", leadTimeHours: "\u200E24\u200F", note: "\u200Fمرحبا\u200E" });
+    expect(r).toEqual({ ok: true, value: { price: 250, leadTimeHours: 24, note: "مرحبا" } });
+  });
   it("trims note and caps at 1000 chars", () => {
     const r = validateReply({ ...base, note: "  مرحبا  " });
     expect(r).toEqual({ ok: true, value: { price: null, leadTimeHours: null, note: "مرحبا" } });
@@ -144,6 +188,14 @@ describe("validatePhoto", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/[\u0600-\u06FF]/);
     expect(validatePhoto({ type: "image/png", size: MAX })).toEqual({ ok: true });
+  });
+  it("rejects sizes that are not positive finite numbers", () => {
+    for (const size of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const r = validatePhoto({ type: "image/png", size });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/[\u0600-\u06FF]/);
+    }
+    expect(validatePhoto({ type: "image/png", size: 1 })).toEqual({ ok: true });
   });
   it("accepts jpeg, png, webp", () => {
     for (const t of ["image/jpeg", "image/png", "image/webp"]) expect(validatePhoto({ type: t, size: 1000 })).toEqual({ ok: true });

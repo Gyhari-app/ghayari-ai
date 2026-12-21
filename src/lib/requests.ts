@@ -34,9 +34,11 @@ export function nextStatusOnReply(current: RequestStatus): RequestStatus {
   return current === "open" ? "offers_received" : current;
 }
 
-export function priceLabel(price: number | null, currency = "AED"): string {
-  if (price === null) return "السعر عند التواصل";
-  return new Intl.NumberFormat("ar-AE", { style: "currency", currency, maximumFractionDigits: 2 }).format(price);
+const DEFAULT_CURRENCY = "AED";
+
+export function priceLabel(price: number | null | undefined, currency?: string | null): string {
+  if (price === null || price === undefined || !Number.isFinite(price)) return "السعر عند التواصل";
+  return new Intl.NumberFormat("ar-AE", { style: "currency", currency: currency ?? DEFAULT_CURRENCY, maximumFractionDigits: 2 }).format(price);
 }
 
 export function fitmentLabel(verifiedSource: string | null): string {
@@ -44,15 +46,20 @@ export function fitmentLabel(verifiedSource: string | null): string {
   return source ? `مطابقة مؤكدة (المصدر: ${source})` : "غير مؤكدة";
 }
 
+/** U+200E (LRM) and U+200F (RLM) are invisible and often pasted in with Arabic text. */
+const BIDI_MARKS = /[\u200E\u200F]/g;
+
 function normalizeDigits(value: string): string {
   return value
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/٫/g, ".")
+    .replace(BIDI_MARKS, "")
     .trim();
 }
 
 const NOTE_MAX = 1000;
+const PRICE_MAX = 1_000_000;
 
 export function validateReply(input: { price: string; leadTimeHours: string; note: string }):
   | { ok: true; value: { price: number | null; leadTimeHours: number | null; note: string } }
@@ -60,9 +67,10 @@ export function validateReply(input: { price: string; leadTimeHours: string; not
   const priceText = normalizeDigits(input.price);
   let price: number | null = null;
   if (priceText !== "") {
-    if (!/^-?\d+(\.\d+)?$/.test(priceText)) return { ok: false, error: "السعر غير صالح، أدخل رقماً صحيحاً" };
-    price = Number(priceText);
-    if (!Number.isFinite(price) || price < 0) return { ok: false, error: "السعر يجب أن يكون صفراً أو أكثر" };
+    if (!/^-?\d+(\.\d+)?$/.test(priceText)) return { ok: false, error: "السعر غير صالح، أدخل رقماً صالحاً" };
+    price = Number(priceText) + 0; // "-0" parses to -0; adding 0 normalizes it to +0
+    if (price < 0) return { ok: false, error: "السعر يجب أن يكون صفراً أو أكثر" };
+    if (!Number.isFinite(price) || price > PRICE_MAX) return { ok: false, error: "السعر كبير جداً (الحد الأقصى ١٬٠٠٠٬٠٠٠)" };
     if ((priceText.split(".")[1] ?? "").length > 2) return { ok: false, error: "السعر يقبل خانتين عشريتين كحد أقصى" };
   }
 
@@ -71,9 +79,10 @@ export function validateReply(input: { price: string; leadTimeHours: string; not
   if (leadText !== "") {
     if (!/^\d+$/.test(leadText)) return { ok: false, error: "مدة التجهيز يجب أن تكون عدداً صحيحاً من الساعات" };
     leadTimeHours = Number(leadText);
+    if (!Number.isSafeInteger(leadTimeHours)) return { ok: false, error: "مدة التجهيز كبيرة جداً" };
   }
 
-  const note = input.note.trim();
+  const note = input.note.replace(BIDI_MARKS, "").trim();
   if (note.length > NOTE_MAX) return { ok: false, error: "الملاحظة طويلة جداً (الحد الأقصى ١٠٠٠ حرف)" };
 
   return { ok: true, value: { price, leadTimeHours, note } };
@@ -84,6 +93,7 @@ const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export function validatePhoto(file: { type: string; size: number }): { ok: true } | { ok: false; error: string } {
   if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: "نوع الملف غير مدعوم، ارفع صورة بصيغة JPG أو PNG أو WebP" };
+  if (!Number.isFinite(file.size) || file.size <= 0) return { ok: false, error: "حجم الصورة غير صالح" };
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: "حجم الصورة أكبر من ٥ ميغابايت" };
   return { ok: true };
 }
