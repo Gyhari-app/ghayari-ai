@@ -26,4 +26,4 @@ No merge, no push to main, no payments, no paid resources (Supabase branch, AI k
 - Pages: `/admin/requests` (fulfil/cancel), `/how-it-works`, `/supplier-guide`.
 - Migration `20261222090000_ghayari_admin_request_status.sql` IS APPLIED to live (owner-approved), recorded as `ghayari_admin_request_status` with a different timestamp. Live function bodies match the file. Not yet exercised against live data (no requests or admin exist).
 - `npm audit fix` updated the lockfile (0 vulnerabilities).
-- The trial deployment still runs c1abda9; it does not include these pages.
+- The trial deployment (`ghayari-beta`, owner-approved) now runs 04c995f and includes these pages (dpl_6Rumw9nmpM6C4aqMZwsxhgAnUnSn).
