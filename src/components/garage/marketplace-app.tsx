@@ -85,8 +85,8 @@ export function MarketplaceApp() {
     <section className="gh-hero">
       <div className="gh-hero-copy">
         <div className="gh-kicker"><Sparkles size={14}/> سوق قطع السيارات الذكي في الإمارات</div>
-        <h1>قطعتك المناسبة،<br/><em>من أول بحث.</em></h1>
-        <p>ابحث عن قطع سيارتك، قارن الخيارات، واطلبها من شبكة متاجر وموردي قطع الغيار في الإمارات.</p>
+        <h1>قطع غيار سيارتك،<br/><em>من أول بحث.</em></h1>
+        <p>ابحث عن قطع غيار السيارات، قارن الخيارات، واطلبها من شبكة متاجر وموردين في الإمارات.</p>
         <div className="gh-hero-search"><Search size={19}/><input value={query} onChange={e=>{setQuery(e.target.value);setCategory("all");}} placeholder="ابحث باسم القطعة أو رقم OEM أو الماركة…" aria-label="ابحث عن قطع غيار"/><button onClick={()=>document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})}>ابحث الآن</button></div>
         <button type="button" className="gh-link-button" onClick={openRequest} style={{ minHeight: 44, marginTop: 14 }}>ايش تحتاج لسيارتك؟ <ArrowLeft size={15}/></button>
         <div className="gh-hero-points"><span><ShieldCheck size={15}/> بيانات وتوافق أوضح</span><span><Truck size={15}/> خيارات توريد محلية</span><span><ShoppingBag size={15}/> عروض متعددة</span></div>

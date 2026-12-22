@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "الشروط والأحكام | زهاب موترك" };
+export const metadata: Metadata = {
+  title: "الشروط والأحكام | زهاب",
+  description: "شروط استخدام منصة زهاب لقطع غيار السيارات في الإمارات، ودور المنصة بين المشترين والموردين.",
+};
 
 export default function TermsPage() {
   return <main className="gh-legal" dir="rtl">
