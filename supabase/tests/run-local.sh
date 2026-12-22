@@ -58,18 +58,14 @@ export PGOPTIONS="-c client_min_messages=warning"
 echo "== load local Supabase stubs"
 psql_run -f - < "$TESTS_DIR/local_supabase_stubs.sql"
 
-# Live order: marketplace_part_requests existed before the repo migrations
-# (they revoke/grant on it), so load only the new migration's baseline section first.
-echo "== load live baseline of marketplace_part_requests"
-sed -n '/>>> BASELINE START/,/<<< BASELINE END/p' "$NEW_MIGRATION" | psql_run -f -
-
 for f in "$MIGRATIONS_DIR"/*.sql; do
   echo "== migrate $(basename "$f")"
   psql_run -f - < "$f"
 done
 
-echo "== idempotency: apply the request-first and later migrations a second time"
-for f in "$NEW_MIGRATION" "$MIGRATIONS_DIR"/20261222*.sql; do
+echo "== idempotency: apply the catalog, request-first and later migrations a second time"
+for f in "$MIGRATIONS_DIR"/20261129080000*.sql "$MIGRATIONS_DIR"/20261129085000*.sql \
+  "$NEW_MIGRATION" "$MIGRATIONS_DIR"/20261222*.sql; do
   [ -e "$f" ] && psql_run -f - < "$f"
 done
 echo "   second apply: OK (no error)"
