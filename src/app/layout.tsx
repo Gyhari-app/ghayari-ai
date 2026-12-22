@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "زهاب | سوق قطع غيار السيارات في الإمارات",
   description: "ابحث عن قطع غيار سيارتك في الإمارات، وقارن خيارات الموردين، واطلب القطعة المناسبة عبر زهاب.",
   applicationName: "ZEHAB",
+  appleWebApp: { title: "زهاب" },
   openGraph: { siteName: "زهاب", locale: "ar_AE", type: "website" },
 };
 
