@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
+import { useCustomer } from "@/components/garage/my-car";
 import { RequestForm } from "@/components/garage/request-form";
 import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
 
@@ -27,6 +28,14 @@ export function MarketplaceApp() {
   // The dialog stays mounted after first use so closing it keeps what was typed.
   const [requestUsed, setRequestUsed] = useState(false);
   const router = useRouter();
+  const customer = useCustomer().data;
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    setSigningOut(true);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    setSigningOut(false);
+  }
 
   const { data, error, isLoading } = useSWR<Catalog>("ghayari-marketplace-catalog", async () => {
     const [categoriesResult, productsResult, offersResult] = await Promise.all([
@@ -59,7 +68,7 @@ export function MarketplaceApp() {
     <header className="gh-header">
       <a className="gh-brand" href="#" aria-label="غياري الصفحة الرئيسية"><span className="gh-brand-icon"><Wrench size={21}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a>
       <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><Link href="/requests" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>طلباتي</Link><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل غياري</a><Link href="/how-it-works" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>كيف تطلب قطعة</Link><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا غياري</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a></nav>
-      <div className="gh-header-actions"><a className="gh-login-link" href="/login">تسجيل الدخول</a><button className="gh-link-button" onClick={openRequest}>اطلب قطعة <ArrowLeft size={15}/></button><button className="gh-menu" aria-label="القائمة" onClick={()=>setMobileMenu(!mobileMenu)}>{mobileMenu ? <X/> : <Menu/>}</button></div>
+      <div className="gh-header-actions">{customer ? <button type="button" className="gh-login-link auth-link" onClick={signOut} disabled={signingOut}>تسجيل الخروج</button> : <a className="gh-login-link auth-link" href="/login">تسجيل الدخول</a>}<button className="gh-link-button" onClick={openRequest}>اطلب قطعة <ArrowLeft size={15}/></button><button className="gh-menu" aria-label="القائمة" onClick={()=>setMobileMenu(!mobileMenu)}>{mobileMenu ? <X/> : <Menu/>}</button></div>
     </header>
 
     <section className="gh-hero">
