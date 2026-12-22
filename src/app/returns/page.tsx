@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "سياسة الإرجاع والاستبدال | زهاب موترك" };
+export const metadata: Metadata = {
+  title: "سياسة الإرجاع والاستبدال | زهاب",
+  description: "حالات إرجاع قطع الغيار واستبدالها عبر زهاب، والحالات غير المقبولة، وخطوات الطلب واسترداد المبلغ.",
+};
 
 export default function ReturnsPage() {
   return <main className="gh-legal" dir="rtl">

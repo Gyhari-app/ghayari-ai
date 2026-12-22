@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "سياسة الخصوصية | زهاب موترك" };
+export const metadata: Metadata = {
+  title: "سياسة الخصوصية | زهاب",
+  description: "البيانات التي تجمعها منصة زهاب، وكيف تُستخدم، وحقوقك في بياناتك.",
+};
 
 export default function PrivacyPage() {
   return <main className="gh-legal" dir="rtl">

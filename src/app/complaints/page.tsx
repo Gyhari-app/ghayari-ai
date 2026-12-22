@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SupportContact } from "@/components/garage/support-contact";
 
-export const metadata: Metadata = { title: "الشكاوى والتظلمات | زهاب موترك" };
+export const metadata: Metadata = {
+  title: "الشكاوى والتظلمات | زهاب",
+  description: "كيف تقدّم شكوى إلى زهاب عن منتج أو خدمة أو مورد، والبيانات المطلوبة لمراجعتها.",
+};
 
 export default function ComplaintsPage() {
   return <main className="gh-legal" dir="rtl">

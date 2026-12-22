@@ -36,7 +36,12 @@ const getPart = cache(async (id: string): Promise<Part | null> => {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const part = await getPart((await params).id);
-  return { title: part ? `${part.title_ar || part.title} | زهاب` : "القطعة غير موجودة | زهاب" };
+  if (!part) return { title: "القطعة غير موجودة | زهاب" };
+  const name = part.title_ar || part.title;
+  return {
+    title: `${name} | زهاب`,
+    description: part.description?.trim().slice(0, 160) || `${name}${part.brand ? ` من ${part.brand}` : ""}: أرقام القطعة والسيارات المتوافقة المؤكدة وعروض الموردين إن وجدت.`,
+  };
 }
 
 export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {

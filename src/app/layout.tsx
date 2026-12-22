@@ -5,8 +5,8 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 
 export const metadata: Metadata = {
   ...(siteUrl ? { metadataBase: new URL(siteUrl) } : {}),
-  title: "زهاب موترك | سوق قطع غيار السيارات في الإمارات",
-  description: "ابحث عن قطع غيار سيارتك وقارن خيارات الموردين واطلب القطعة المناسبة عبر زهاب.",
+  title: "زهاب | سوق قطع غيار السيارات في الإمارات",
+  description: "ابحث عن قطع غيار سيارتك في الإمارات، وقارن خيارات الموردين، واطلب القطعة المناسبة عبر زهاب.",
   applicationName: "ZEHAB",
   openGraph: { siteName: "زهاب", locale: "ar_AE", type: "website" },
 };
