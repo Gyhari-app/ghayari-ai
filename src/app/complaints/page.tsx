@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SupportContact } from "@/components/garage/support-contact";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "الشكاوى والتظلمات | زهاب",
   description: "كيف تقدّم شكوى إلى زهاب عن منتج أو خدمة أو مورد، والبيانات المطلوبة لمراجعتها.",
+  ...canonical("/complaints"),
 };
 
 export default function ComplaintsPage() {

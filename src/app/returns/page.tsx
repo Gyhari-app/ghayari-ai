@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "سياسة الإرجاع والاستبدال | زهاب",
   description: "حالات إرجاع قطع الغيار واستبدالها عبر زهاب، والحالات غير المقبولة، وخطوات الطلب واسترداد المبلغ.",
+  ...canonical("/returns"),
 };
 
 export default function ReturnsPage() {

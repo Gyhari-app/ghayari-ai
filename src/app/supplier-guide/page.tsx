@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { InfoPage } from "@/components/garage/info-page";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "دليل الموردين | زهاب",
   description: "كيف ينضم المورد إلى زهاب ويستقبل طلبات القطع ويرد عليها.",
+  ...canonical("/supplier-guide"),
 };
 
 const link = { display: "inline-flex", alignItems: "center", minHeight: 44, fontWeight: 700, textDecoration: "underline" } as const;

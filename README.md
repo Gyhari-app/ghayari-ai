@@ -18,7 +18,7 @@ Never put a service-role key in a `NEXT_PUBLIC_` variable.
 - `/admin` shows whether the site and database answer, and what needs follow-up. Only accounts with `app_metadata.role = "admin"` see it.
 - `/api/health` returns 200 when the database answers and 503 when it does not.
 - `NEXT_PUBLIC_SUPPORT_EMAIL` must be set, or the complaints page has no contact address.
-- `NEXT_PUBLIC_SITE_URL` must be the public address, or the sitemap stays empty.
+- `NEXT_PUBLIC_SITE_URL` must be the public address, or the sitemap stays empty and pages carry no canonical link or structured data. Redeploy after changing it.
 - Database notes and tests: `supabase/README.md`.
 
 ## AI-assisted part request (optional)

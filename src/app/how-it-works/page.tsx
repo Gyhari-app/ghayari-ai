@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { InfoPage } from "@/components/garage/info-page";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "كيف تطلب قطعة | زهاب",
   description: "خطوات طلب قطعة غيار عبر زهاب واستقبال عروض الموردين المعتمدين.",
+  ...canonical("/how-it-works"),
 };
 
 const link = { display: "inline-flex", alignItems: "center", minHeight: 44, fontWeight: 700, textDecoration: "underline" } as const;

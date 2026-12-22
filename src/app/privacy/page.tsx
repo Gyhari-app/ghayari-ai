@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "سياسة الخصوصية | زهاب",
   description: "البيانات التي تجمعها منصة زهاب، وكيف تُستخدم، وحقوقك في بياناتك.",
+  ...canonical("/privacy"),
 };
 
 export default function PrivacyPage() {

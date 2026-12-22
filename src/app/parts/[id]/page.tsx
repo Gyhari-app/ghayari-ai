@@ -6,6 +6,7 @@ import { cache } from "react";
 import { ArrowRight, ArrowLeft, Wrench, ShieldCheck, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { isStale } from "@/lib/catalog-quality";
+import { canonical } from "@/lib/seo";
 import { formatAED, formatDay } from "@/lib/format";
 
 type Part = {
@@ -40,6 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const name = part.title_ar || part.title;
   return {
     title: `${name} | زهاب`,
+    ...canonical(`/parts/${part.id}`),
     description: part.description?.trim().slice(0, 160) || `${name}${part.brand ? ` من ${part.brand}` : ""}: أرقام القطعة والسيارات المتوافقة المؤكدة وعروض الموردين إن وجدت.`,
   };
 }
