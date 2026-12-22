@@ -21,3 +21,9 @@
 
 ## Standing limits from the owner
 No merge, no push to main, no payments, no paid resources (Supabase branch, AI key) without explicit approval. Each live DB or data change needs explicit approval. Do not touch `ghayari-platform` or bucket `g1`. Use `npx npm@11`. Reply in Arabic.
+
+## Added later on 2026-12-22
+- Pages: `/admin/requests` (fulfil/cancel), `/how-it-works`, `/supplier-guide`.
+- New migration `20261222090000_ghayari_admin_request_status.sql` is NOT applied to live. Until the owner approves applying it, the admin page lists requests but cannot change a status, and `request_contact()` still returns the phone for cancelled requests.
+- `npm audit fix` updated the lockfile (0 vulnerabilities).
+- The trial deployment still runs c1abda9; it does not include these pages.

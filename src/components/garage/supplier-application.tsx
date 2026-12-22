@@ -58,6 +58,6 @@ export function SupplierApplication() {
       </form>}
       <small className="supplier-privacy"><ShieldCheck size={14}/> بياناتك تستخدم لمراجعة طلب الانضمام فقط.</small>
     </section>
-    <footer className="supplier-footer">GHAYARI · سوق قطع غيار السيارات في الإمارات</footer>
+    <footer className="supplier-footer"><Link href="/supplier-guide" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, fontWeight: 700, textDecoration: "underline" }}>دليل الموردين</Link><div>GHAYARI · سوق قطع غيار السيارات في الإمارات</div></footer>
   </main>;
 }

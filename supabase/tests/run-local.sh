@@ -68,8 +68,10 @@ for f in "$MIGRATIONS_DIR"/*.sql; do
   psql_run -f - < "$f"
 done
 
-echo "== idempotency: apply $(basename "$NEW_MIGRATION") a second time"
-psql_run -f - < "$NEW_MIGRATION"
+echo "== idempotency: apply the request-first and later migrations a second time"
+for f in "$NEW_MIGRATION" "$MIGRATIONS_DIR"/20261222*.sql; do
+  [ -e "$f" ] && psql_run -f - < "$f"
+done
 echo "   second apply: OK (no error)"
 
 unset PGOPTIONS
@@ -79,9 +81,16 @@ psql_run -f - < "$TESTS_DIR/request_first_rls.sql" 2>&1 | tee "$WORK/rls.out"
 status=${PIPESTATUS[0]}
 set -e
 
-if [ "$status" -eq 0 ] && grep -q "ALL RLS CHECKS PASSED" "$WORK/rls.out"; then
+echo "== run admin_status_rls.sql"
+set +e
+psql_run -f - < "$TESTS_DIR/admin_status_rls.sql" 2>&1 | tee "$WORK/admin.out"
+admin_status=${PIPESTATUS[0]}
+set -e
+
+if [ "$status" -eq 0 ] && grep -q "ALL RLS CHECKS PASSED" "$WORK/rls.out" \
+  && [ "$admin_status" -eq 0 ] && grep -q "ALL ADMIN STATUS CHECKS PASSED" "$WORK/admin.out"; then
   echo "== RESULT: PASS (local Postgres stubs, not real Supabase)"
   exit 0
 fi
-echo "== RESULT: FAIL (psql exit $status)"
+echo "== RESULT: FAIL (psql exit $status / $admin_status)"
 exit 1

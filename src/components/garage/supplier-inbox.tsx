@@ -176,7 +176,9 @@ function WonCard({ r, photos }: { r: WonRow; photos: RequestPhotos }) {
   return (
     <article className="supplier-form-card" style={{ margin: "12px 0" }}>
       <RequestSummary r={r} photos={photos} />
-      {phone
+      {r.status === "cancelled"
+        ? <p role="status">أُلغي هذا الطلب، ولم يعد رقم العميل متاحاً.</p>
+        : phone
         ? <p>رقم العميل: <b dir="ltr">{phone}</b></p>
         : <button className="supplier-submit" onClick={reveal} disabled={busy} style={{ minHeight: 44 }}>{busy ? "جارٍ الجلب…" : "عرض رقم العميل"}</button>}
       {message && <div className="supplier-message" role="alert">{message}</div>}

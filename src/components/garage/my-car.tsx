@@ -8,13 +8,13 @@ import { validateVehicle, vehicleLabel } from "@/lib/requests";
 import { authUserId } from "@/lib/supplier-inbox";
 
 export type Vehicle = { id: string; make: string; model: string; year: number | null };
-export type Customer = { id: string; email: string | null };
+export type Customer = { id: string; email: string | null; isAdmin: boolean };
 
 /** An anonymous session counts as signed out. */
 async function loadCustomer(): Promise<Customer | null> {
   const { data, error } = await createClient().auth.getUser();
   const id = authUserId(data.user?.is_anonymous ? null : data.user?.id, error);
-  return id ? { id, email: data.user?.email ?? null } : null;
+  return id ? { id, email: data.user?.email ?? null, isAdmin: data.user?.app_metadata?.role === "admin" } : null;
 }
 
 /** data: undefined while loading, null when signed out. */
@@ -24,7 +24,7 @@ export function useCustomer() {
   useEffect(() => {
     const { data: listener } = createClient().auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
       const user = session?.user;
-      void mutate(user && !user.is_anonymous ? { id: user.id, email: user.email ?? null } : null, { revalidate: false });
+      void mutate(user && !user.is_anonymous ? { id: user.id, email: user.email ?? null, isAdmin: user.app_metadata?.role === "admin" } : null, { revalidate: false });
     });
     return () => listener.subscription.unsubscribe();
   }, [mutate]);
