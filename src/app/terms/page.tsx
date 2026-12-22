@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { canonical } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "الشروط والأحكام | زهاب",
   description: "شروط استخدام منصة زهاب لقطع غيار السيارات في الإمارات، ودور المنصة بين المشترين والموردين.",
+  ...canonical("/terms"),
 };
 
 export default function TermsPage() {
