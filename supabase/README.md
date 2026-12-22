@@ -2,7 +2,7 @@
 
 ## Status — read this first
 
-- **All four migrations are applied to the live project** (`Ghyari app`, ref `fqgwvsoppcduhtpojqgt`), with the owner's approval. Any further change needs a new migration and explicit approval.
+- **All six migrations are applied to the live project** (`Ghyari app`, ref `fqgwvsoppcduhtpojqgt`), with the owner's approval. Any further change needs a new migration and explicit approval.
 - **Keep `security_invoker = false` on `supplier_open_requests` and `supplier_won_requests`.** Supabase's "Security Definer View" advice suggests turning it on; doing so hides every request from suppliers. The views check `is_approved_supplier()` themselves and never expose the phone.
 - **The security tests ran on a local Postgres 16 with Supabase stubs, not on real Supabase.** The stubs (`tests/local_supabase_stubs.sql`) only imitate roles, `auth.uid()`/`auth.jwt()`, the `storage` tables and Supabase's default grants.
 - **Before going live, re-run `tests/request_first_rls.sql` on a Supabase development branch** with the migrations applied, then review the result with the owner.
@@ -11,6 +11,8 @@
 
 | File | What it does |
 |---|---|
+| `20261129080000_ghayari_catalog_foundation.sql` | Catalog tables, `marketplace_part_requests`, RLS. Already live; must not be re-applied to live, because it resets grants and policies on these tables |
+| `20261129085000_ghayari_catalog_category_taxonomy.sql` | Ten part categories (no products or prices). Already live |
 | `20261129090000_ghayari_supplier_marketplace.sql` | Supplier applications, commission ledger, request grants |
 | `20261129100000_ghayari_fk_performance_indexes.sql` | Foreign-key indexes |
 | `20261221100000_ghayari_request_first.sql` | Request-first marketplace: `customer_vehicles`, `part_request_attachments`, `part_request_replies`, `requests.vehicle_id`, widened request status check, `is_approved_supplier()`, views `supplier_open_requests` and `supplier_won_requests`, RPCs `choose_reply` and `request_contact`, private bucket `part-request-photos`, table `ai_assist_usage` and RPC `consume_ai_quota` |
@@ -52,10 +54,8 @@ photos through the view `supplier_won_requests` (includes `reply_id`); the phone
 still comes only from `request_contact`. Other suppliers lose access once the
 request is no longer open.
 
-Note: `marketplace_part_requests` was created on live outside the repo, and the
-older `20261129090000` migration grants on it. On a brand-new database (such as a
-dev branch made only from these files) that older migration fails unless the
-baseline section is applied first; `tests/run-local.sh` does this.
+Note: the catalog foundation migration creates `marketplace_part_requests`, so a
+brand-new database can be built from these files alone, in order.
 
 ## Running the security tests locally
 
@@ -67,26 +67,27 @@ supabase/tests/run-local.sh
 ```
 
 The script creates a throwaway cluster in `/tmp` (unix socket only, port 54329),
-loads the stubs, the live baseline, every migration in order, applies the
-request-first migration a second time (idempotency check), runs
+loads the stubs and every migration in order, applies the catalog, request-first
+and later migrations a second time (idempotency check), runs
 `tests/request_first_rls.sql`, prints every check, and always stops and deletes
 the cluster. It never connects to Supabase. Success ends with
 `ALL RLS CHECKS PASSED` and `RESULT: PASS`.
 
 ## Checklist before going live (verify on a dev branch)
 
+Ticked items were read directly from the live database on 2026-12-22 (read-only).
+On the same day every function, view and policy defined by these files matched live.
+
 - [ ] Run `tests/request_first_rls.sql` on the dev branch; it must end with `ALL RLS CHECKS PASSED`.
-- [ ] List existing policies on `storage.objects` (`select * from pg_policies where schemaname='storage'`).
+- [x] List existing policies on `storage.objects` (`select * from pg_policies where schemaname='storage'`).
       Any broad permissive SELECT/INSERT/UPDATE policy not filtered by `bucket_id` would OR with ours and
       could expose `part-request-photos`.
-- [ ] Check the owner of `public.marketplace_part_requests` (created outside the repo) and that the owner
+- [x] Check the owner of `public.marketplace_part_requests` (created outside the repo) and that the owner
       of `supplier_open_requests` and of the security-definer functions (`postgres`) owns the tables or has
       BYPASSRLS. Otherwise the view and RPCs return no rows (a functional failure, not a leak).
-- [ ] The older `20261129090000` migration needs the baseline section of `20261221100000` applied first on
-      any database built only from repo migrations (live already has the table).
-- [ ] Confirm the live status check on `marketplace_part_requests` was replaced by the seven-value one and
+- [x] Confirm the live status check on `marketplace_part_requests` was replaced by the seven-value one and
       existing rows are still valid.
-- [ ] Confirm bucket `part-request-photos` settings (private, 5 MB, jpeg/png/webp) in the dashboard.
+- [x] Confirm bucket `part-request-photos` settings (private, 5 MB, jpeg/png/webp) in the dashboard.
 
 ## Running the tests on a Supabase development branch
 
