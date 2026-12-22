@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SupportContact } from "@/components/garage/support-contact";
 
 export const metadata: Metadata = { title: "الشكاوى والتظلمات | زهاب موترك" };
 
@@ -11,7 +12,8 @@ export default function ComplaintsPage() {
 
     <section>
       <h2>١. تقديم الشكوى</h2>
-      <p>يحق لأي مستخدم تقديم شكوى تتعلق بالمنتجات أو الخدمة أو التعامل مع الموردين عبر نموذج الشكاوى في المنصة أو البريد الإلكتروني المخصص.</p>
+      <p>يحق لأي مستخدم تقديم شكوى تتعلق بالمنتجات أو الخدمة أو التعامل مع الموردين، وذلك عبر البريد الإلكتروني التالي.</p>
+      <SupportContact />
     </section>
 
     <section>

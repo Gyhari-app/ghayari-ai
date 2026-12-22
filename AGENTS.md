@@ -1,7 +1,7 @@
-# GHAYARI Engineering Agent Instructions
+# ZEHAB (زهاب) Engineering Agent Instructions
 
 ## Product mission
-Build GHAYARI: an Arabic-first, bilingual-ready UAE automotive spare-parts marketplace for customers, stores, distributors and suppliers. The business model is commission on successful sales.
+Build ZEHAB: an Arabic-first, bilingual-ready UAE automotive spare-parts marketplace for customers, stores, distributors and suppliers. The business model is commission on successful sales.
 
 ## Working rules
 - Preserve existing user data and production resources. Never drop, truncate, rename or recreate existing tables without explicit approval.
