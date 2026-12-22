@@ -2,7 +2,8 @@
 
 ## Status — read this first
 
-- **Nothing in this folder has been applied to the live project** (`Ghyari app`, ref `fqgwvsoppcduhtpojqgt`). Applying a migration to live needs the owner's explicit approval.
+- **All four migrations are applied to the live project** (`Ghyari app`, ref `fqgwvsoppcduhtpojqgt`), with the owner's approval. Any further change needs a new migration and explicit approval.
+- **Keep `security_invoker = false` on `supplier_open_requests` and `supplier_won_requests`.** Supabase's "Security Definer View" advice suggests turning it on; doing so hides every request from suppliers. The views check `is_approved_supplier()` themselves and never expose the phone.
 - **The security tests ran on a local Postgres 16 with Supabase stubs, not on real Supabase.** The stubs (`tests/local_supabase_stubs.sql`) only imitate roles, `auth.uid()`/`auth.jwt()`, the `storage` tables and Supabase's default grants.
 - **Before going live, re-run `tests/request_first_rls.sql` on a Supabase development branch** with the migrations applied, then review the result with the owner.
 

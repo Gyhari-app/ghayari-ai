@@ -4,22 +4,23 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { carBlocker, insertOutcome, sentMessage, validatePartRequest, validatePhoto, vehicleLabel } from "@/lib/requests";
+import type { RequestPrefill } from "@/lib/request-prefill";
 import { attachPhoto, newId, photoPath, type PhotoClient } from "@/lib/request-photo";
 import { AiAssist } from "@/components/garage/ai-assist";
 import { applyDraft, hasTypedContent } from "@/lib/ai/media";
 import { MyCar, useCustomer, useVehicles, type Customer } from "@/components/garage/my-car";
 
-type Props = { onSent: (requestId: string) => void };
+type Props = { onSent: (requestId: string) => void; prefill?: RequestPrefill | null };
 
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
 const emptyFields = { partName: "", phone: "", notes: "" };
 const linkStyle = { display: "inline-block", minHeight: 44, lineHeight: "44px", fontWeight: 700, textDecoration: "underline" } as const;
 
-export function RequestForm({ onSent }: Props) {
+export function RequestForm({ onSent, prefill }: Props) {
   const auth = useCustomer();
   const customer = auth.data;
   if (customer === null) {
-    return <div className="gh-login-note">سجّل الدخول أولاً حتى نربط طلب القطعة بحسابك. <Link href="/login" style={linkStyle}>تسجيل الدخول أو إنشاء حساب</Link></div>;
+    return <div className="gh-login-note">سجّل الدخول أولاً حتى نربط طلب القطعة بحسابك. <Link href={prefill ? `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}` : "/login"} style={linkStyle}>تسجيل الدخول أو إنشاء حساب</Link></div>;
   }
   if (!customer) {
     if (!auth.error) return <p>جارٍ التحميل…</p>;
@@ -31,7 +32,7 @@ export function RequestForm({ onSent }: Props) {
     );
   }
   // Keyed by user so nothing typed or sent carries over to another account.
-  return <CustomerRequest key={customer.id} customer={customer} onSent={onSent} />;
+  return <CustomerRequest key={customer.id} customer={customer} onSent={onSent} prefill={prefill} />;
 }
 
 /** The message for a photo that was not attached to an already saved request, or null on success. */
@@ -42,11 +43,11 @@ async function sendPhoto(userId: string, requestId: string, file: File, path: st
   return ok ? null : "تعذر رفع الصورة.";
 }
 
-function CustomerRequest({ customer, onSent }: Props & { customer: Customer }) {
+function CustomerRequest({ customer, onSent, prefill }: Props & { customer: Customer }) {
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const vehicle = useVehicles(customer.id).data?.find((v) => v.id === vehicleId);
   const [addingCar, setAddingCar] = useState(false);
-  const [fields, setFields] = useState(emptyFields);
+  const [fields, setFields] = useState({ ...emptyFields, ...prefill });
   const [photo, setPhoto] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);

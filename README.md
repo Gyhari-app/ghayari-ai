@@ -1,4 +1,24 @@
-# ghayari-ai
+# زهاب (ZEHAB)
+
+Request-first marketplace for car spare parts in the UAE: customers post a request, approved suppliers send offers, the customer picks one.
+
+## Run
+
+Copy `.env.example` to `.env.local`, fill in the Supabase URL and anon key, install the locked dependencies with npm, then:
+
+```bash
+npm run dev                  # http://localhost:3000
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+Never put a service-role key in a `NEXT_PUBLIC_` variable.
+
+## Operate
+
+- `/admin` shows whether the site and database answer, and what needs follow-up. Only accounts with `app_metadata.role = "admin"` see it.
+- `/api/health` returns 200 when the database answers and 503 when it does not.
+- `NEXT_PUBLIC_SITE_URL` must be the public address, or the sitemap stays empty.
+- Database notes and tests: `supabase/README.md`.
 
 ## AI-assisted part request (optional)
 

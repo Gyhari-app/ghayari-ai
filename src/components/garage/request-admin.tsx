@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
 import { adminActions, adminStatusErrorMessage, type AdminStatus } from "@/lib/admin-requests";
 import { priceLabel, requestStatusLabel, vehicleLabel, type RequestStatus } from "@/lib/requests";
-import { CustomerPage, LoadError, linkStyle } from "@/components/garage/customer-page";
+import { AdminNav } from "@/components/garage/admin-nav";
+import { CustomerPage, LoadError } from "@/components/garage/customer-page";
 
 type Row = {
   id: string;
@@ -108,11 +108,11 @@ export function RequestAdmin() {
       {(customer) =>
         customer.isAdmin ? (
           <>
-            <Link href="/admin/suppliers" style={linkStyle}>طلبات انضمام الموردين</Link>
+            <AdminNav />
             <AllRequests key={customer.id} />
           </>
         ) : (
-          <div className="supplier-message">هذه الصفحة مخصصة لإدارة غياري.</div>
+          <div className="supplier-message">هذه الصفحة مخصصة لإدارة زهاب.</div>
         )
       }
     </CustomerPage>

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { SiteLogo } from "@/components/garage/site-logo";
 import { useCustomer, type Customer } from "@/components/garage/my-car";
 
 export const linkStyle = { display: "inline-block", minHeight: 44, lineHeight: "44px", fontWeight: 700, textDecoration: "underline" } as const;
@@ -32,7 +33,7 @@ export function CustomerPage({ title, children }: { title: string; children: (cu
   return (
     <main className="supplier-page" dir="rtl">
       <header className="supplier-header">
-        <Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><span>غ</span><b>غياري</b></Link>
+        <Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><SiteLogo /></Link>
       </header>
       <h1>{title}</h1>
       {body}

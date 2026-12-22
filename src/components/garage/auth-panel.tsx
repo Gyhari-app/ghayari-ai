@@ -4,10 +4,11 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { SiteLogo } from "@/components/garage/site-logo";
 import { friendlyAuthError } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
 
-export function AuthPanel({ linkFailed = false }: { linkFailed?: boolean }) {
+export function AuthPanel({ linkFailed = false, nextPath = "/" }: { linkFailed?: boolean; nextPath?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
@@ -27,9 +28,9 @@ export function AuthPanel({ linkFailed = false }: { linkFailed?: boolean }) {
       const credentials = { email: email.trim(), password };
       const { data, error: authError } = isLogin
         ? await auth.signInWithPassword(credentials)
-        : await auth.signUp({ ...credentials, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+        : await auth.signUp({ ...credentials, options: { emailRedirectTo: `${window.location.origin}/auth/callback${nextPath === "/" ? "" : `?next=${encodeURIComponent(nextPath)}`}` } });
       if (authError) setError(friendlyAuthError(authError));
-      else if (data.session) router.replace("/");
+      else if (data.session) router.replace(nextPath);
       else setNotice("أرسلنا رابط تأكيد إلى بريدك. افتحه لتفعيل حسابك، ثم سجّل الدخول.");
     } catch {
       setError(friendlyAuthError({ message: "" }));
@@ -41,7 +42,7 @@ export function AuthPanel({ linkFailed = false }: { linkFailed?: boolean }) {
   return (
     <main className="supplier-page" dir="rtl">
       <header className="supplier-header">
-        <Link href="/" className="supplier-brand"><span>غ</span><b>غياري</b></Link>
+        <Link href="/" className="supplier-brand"><SiteLogo /></Link>
         <Link href="/" className="auth-link">العودة إلى السوق</Link>
       </header>
       <section className="auth-card">
@@ -59,6 +60,7 @@ export function AuthPanel({ linkFailed = false }: { linkFailed?: boolean }) {
             {!busy && <ArrowLeft size={16} aria-hidden="true" />}
           </button>
         </form>
+        {!isLogin && <p>بإنشاء الحساب توافق على <Link href="/terms" className="auth-link">الشروط</Link> و<Link href="/privacy" className="auth-link">سياسة الخصوصية</Link>.</p>}
         <div className="auth-switch">
           {isLogin ? "أول مرة هنا؟" : "لديك حساب بالفعل؟"}
           <button type="button" className="auth-link" onClick={() => { setMode(isLogin ? "signup" : "login"); setError(""); setNotice(""); }}>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { SiteLogo } from "@/components/garage/site-logo";
 
 export type InfoSection = { title: string; items: string[] };
 
@@ -8,7 +9,7 @@ export function InfoPage({ title, intro, sections, children }: { title: string; 
   return (
     <main className="supplier-page" dir="rtl">
       <header className="supplier-header">
-        <Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><span>غ</span><b>غياري</b></Link>
+        <Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><SiteLogo /></Link>
       </header>
       <h1 style={{ fontSize: 30, margin: "24px 0 8px" }}>{title}</h1>
       <p style={{ lineHeight: 2, maxWidth: 760 }}>{intro}</p>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { createClient } from "@/lib/supabase/client";
+import { requestPrefill, type RequestPrefill } from "@/lib/request-prefill";
 import { useCustomer } from "@/components/garage/my-car";
 import { RequestForm } from "@/components/garage/request-form";
 import { Search, ShoppingBag, CarFront, ShieldCheck, Truck, Wrench, ArrowLeft, SlidersHorizontal, PackageSearch, Heart, MapPin, Sparkles, Menu, X, CircleHelp } from "lucide-react";
@@ -38,15 +39,13 @@ export function MarketplaceApp() {
   }
 
   const { data, error, isLoading } = useSWR<Catalog>("ghayari-marketplace-catalog", async () => {
-    const [categoriesResult, productsResult, offersResult] = await Promise.all([
+    const [categoriesResult, productsResult] = await Promise.all([
       supabase.from("catalog_categories").select("id,slug,name_ar,name_en").eq("is_active", true).order("sort_order"),
-      supabase.from("catalog_products").select("id,title,title_ar,brand,manufacturer,image_url,normalized_mpn,description,category_id").eq("is_published", true).order("updated_at", { ascending: false }).limit(60),
-      supabase.from("catalog_supplier_offers").select("id,product_id,price,currency_code,availability_status,quantity_available,lead_time_hours").eq("is_active", true)
+      supabase.from("catalog_products").select("id,title,title_ar,brand,manufacturer,image_url,normalized_mpn,description,category_id,catalog_supplier_offers(id,product_id,price,currency_code,availability_status,quantity_available,lead_time_hours)").eq("is_published", true).eq("catalog_supplier_offers.is_active", true).order("updated_at", { ascending: false }).limit(60)
     ]);
     if (categoriesResult.error) throw categoriesResult.error;
     if (productsResult.error) throw productsResult.error;
-    if (offersResult.error) throw offersResult.error;
-    return { categories: categoriesResult.data ?? [], products: productsResult.data ?? [], offers: offersResult.data ?? [] };
+    return { categories: categoriesResult.data ?? [], products: productsResult.data ?? [], offers: (productsResult.data ?? []).flatMap((p: { catalog_supplier_offers: Offer[] }) => p.catalog_supplier_offers) };
   }, { revalidateOnFocus: true });
 
   const categories = data?.categories ?? EMPTY_CATEGORIES;
@@ -58,16 +57,28 @@ export function MarketplaceApp() {
     return (!q || text.includes(q)) && (category === "all" || p.category_id === category);
   }), [products, query, category]);
 
+  const [prefill, setPrefill] = useState<RequestPrefill | null>(null);
+  useEffect(() => {
+    const found = requestPrefill(window.location.search);
+    if (!found) return;
+    const timer = window.setTimeout(() => {
+      setPrefill(found);
+      setRequestUsed(true);
+      setRequestOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   function openRequest() {
     setRequestUsed(true);
     setRequestOpen(true);
   }
 
   return <main className="gh-page" dir="rtl">
-    <div className="gh-topline"><span><MapPin size={13}/> الإمارات العربية المتحدة</span><span>قطع غيار أصلية وبدائل موثوقة في مكان واحد</span></div>
+    <div className="gh-topline"><span><MapPin size={13}/> الإمارات العربية المتحدة</span><span>قطع غيار أصلية وبديلة في مكان واحد</span></div>
     <header className="gh-header">
-      <a className="gh-brand" href="#" aria-label="غياري الصفحة الرئيسية"><span className="gh-brand-icon"><Wrench size={21}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a>
-      <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><Link href="/requests" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>طلباتي</Link><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل غياري</a><Link href="/how-it-works" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>كيف تطلب قطعة</Link><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا غياري</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a></nav>
+      <a className="gh-brand" href="#" aria-label="زهاب الصفحة الرئيسية"><Image src="/zehab-logo.png" alt="" width={42} height={27} className="gh-brand-logo" unoptimized/><span><b>زهاب</b><small>ZEHAB MARKET</small></span></a>
+      <nav className={mobileMenu ? "gh-nav open" : "gh-nav"}><a href="#catalog" onClick={()=>setMobileMenu(false)}>اكتشف القطع</a><Link href="/requests" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>طلباتي</Link><a href="#how" onClick={()=>setMobileMenu(false)}>كيف يعمل زهاب</a><Link href="/how-it-works" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>كيف تطلب قطعة</Link><a href="#trust" onClick={()=>setMobileMenu(false)}>لماذا زهاب</a><a href="/suppliers" onClick={()=>setMobileMenu(false)}>للموردين والمتاجر</a>{customer?.isAdmin && <Link href="/admin" onClick={()=>setMobileMenu(false)} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>الإدارة</Link>}</nav>
       <div className="gh-header-actions">{customer ? <button type="button" className="gh-login-link auth-link" onClick={signOut} disabled={signingOut}>تسجيل الخروج</button> : <a className="gh-login-link auth-link" href="/login">تسجيل الدخول</a>}<button className="gh-link-button" onClick={openRequest}>اطلب قطعة <ArrowLeft size={15}/></button><button className="gh-menu" aria-label="القائمة" onClick={()=>setMobileMenu(!mobileMenu)}>{mobileMenu ? <X/> : <Menu/>}</button></div>
     </header>
 
@@ -92,16 +103,16 @@ export function MarketplaceApp() {
       {isLoading && <div className="gh-product-grid">{[1,2,3,4].map(n=><div className="gh-skeleton" key={n}/>)}</div>}
       {!isLoading && !error && filtered.length>0 && <div className="gh-product-grid">{filtered.map(p=>{
         const offer=offers.filter(o=>o.product_id===p.id).sort((a,b)=>(a.price??Infinity)-(b.price??Infinity))[0];
-        return <article className="gh-product-card" key={p.id}><div className="gh-product-image">{p.image_url ? <Image src={p.image_url} alt={p.title_ar||p.title} width={400} height={300} unoptimized/> : <div className="gh-part-placeholder"><Wrench size={34}/><span>GHAYARI PARTS</span></div>}<button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3>{p.title_ar||p.title}</h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
+        return <article className="gh-product-card" key={p.id}><div className="gh-product-image"><Link className="gh-product-link" href={`/parts/${p.id}`} aria-label={`تفاصيل ${p.title_ar||p.title}`} style={{width:"100%",height:"100%",display:"grid",placeItems:"center"}}>{p.image_url ? <Image src={p.image_url} alt={p.title_ar||p.title} width={400} height={300} unoptimized/> : <span className="gh-part-placeholder"><Wrench size={34}/><span>ZEHAB PARTS</span></span>}</Link><button className="gh-favorite" aria-label="إضافة للمفضلة"><Heart size={17}/></button></div><div className="gh-product-info"><span className="gh-product-brand">{p.brand||p.manufacturer||"قطعة غيار"}</span><h3><Link href={`/parts/${p.id}`}>{p.title_ar||p.title}</Link></h3><small className="gh-part-number" dir="ltr">{p.normalized_mpn||"رقم القطعة غير متوفر"}</small><div className="gh-product-bottom"><div>{offer?.price!=null ? <><b>{money(offer.price)}</b><small>{offer.availability_status==="in_stock"?"متوفر لدى المورد":"تحقق من التوفر"}</small></> : <><b>اطلب السعر</b><small>حسب عرض المورد</small></>}</div><button onClick={openRequest} aria-label="اطلب هذه القطعة"><ArrowLeft size={17}/></button></div></div></article>;
       })}</div>}
       {!isLoading && !error && filtered.length===0 && <div className="gh-empty"><div><PackageSearch size={32}/></div><h3>{products.length===0?"نعمل على تجهيز الكتالوج":"لم نعثر على نتائج مطابقة"}</h3><p>{products.length===0?"قاعدة البيانات جاهزة لاستقبال منتجات الموردين. يمكنك إرسال طلب القطعة وسنساعدك في الوصول إليها.":"جرّب رقماً أو اسماً آخر، أو أرسل طلباً خاصاً بالقطعة."}</p><button onClick={openRequest}>أرسل طلب قطعة <ArrowLeft size={15}/></button></div>}
     </section>
 
     <section className="gh-how" id="how"><div className="gh-how-title"><span className="gh-eyebrow">تجربة أسهل</span><h2>من البحث إلى القطعة،<br/>بخطوات واضحة.</h2></div><div className="gh-step"><b>01</b><Search/><h3>ابحث عن القطعة</h3><p>استخدم الاسم أو رقم القطعة أو بيانات سيارتك.</p></div><div className="gh-step"><b>02</b><SlidersHorizontal/><h3>قارن الخيارات</h3><p>استعرض التوفر والأسعار والعروض عند توفرها.</p></div><div className="gh-step"><b>03</b><Truck/><h3>اطلب بسهولة</h3><p>أرسل طلبك وساعدنا على إيجاد القطعة المناسبة.</p></div></section>
 
-    <section className="gh-cta"><div><span className="gh-eyebrow">لأصحاب المتاجر والموردين</span><h2>هل تبيع قطع غيار السيارات؟<br/>انضم إلى شبكة غياري.</h2><p>وسّع وصول منتجاتك إلى عملاء ومتاجر أكثر في سوق واحد.</p></div><a className="gh-cta-button" href="/suppliers">انضم إلى شبكة غياري <ArrowLeft size={16}/></a></section>
-    <footer className="gh-footer"><a className="gh-brand" href="#"><span className="gh-brand-icon"><Wrench size={19}/></span><span><b>غياري</b><small>GHAYARI MARKET</small></span></a><span>سوق قطع غيار السيارات في الإمارات</span><Link href="/how-it-works" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>كيف تطلب قطعة</Link><Link href="/supplier-guide" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>دليل الموردين</Link><span>© {new Date().getFullYear()} GHAYARI</span></footer>
+    <section className="gh-cta"><div><span className="gh-eyebrow">لأصحاب المتاجر والموردين</span><h2>هل تبيع قطع غيار السيارات؟<br/>انضم إلى شبكة زهاب.</h2><p>وسّع وصول منتجاتك إلى عملاء ومتاجر أكثر في سوق واحد.</p></div><a className="gh-cta-button" href="/suppliers">انضم إلى شبكة زهاب <ArrowLeft size={16}/></a></section>
+    <footer className="gh-footer"><a className="gh-brand" href="#"><Image src="/zehab-logo.png" alt="" width={34} height={22} className="gh-brand-logo" unoptimized/><span><b>زهاب</b><small>ZEHAB MARKET</small></span></a><span>سوق قطع غيار السيارات في الإمارات</span><Link href="/how-it-works" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>كيف تطلب قطعة</Link><Link href="/supplier-guide" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>دليل الموردين</Link><nav className="gh-footer-links" aria-label="السياسات"><Link href="/terms" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>الشروط</Link><Link href="/privacy" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>الخصوصية</Link><Link href="/returns" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>الإرجاع</Link><Link href="/complaints" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>الشكاوى</Link></nav><span>© {new Date().getFullYear()} ZEHAB</span></footer>
 
-    {requestUsed && <div className="gh-modal-backdrop" style={requestOpen ? undefined : { display: "none" }} onMouseDown={e=>{if(e.target===e.currentTarget)setRequestOpen(false)}}><section className="gh-modal" role="dialog" aria-modal="true" aria-labelledby="request-title"><button className="gh-modal-close" onClick={()=>setRequestOpen(false)} aria-label="إغلاق" style={{ width: 44, height: 44 }}><X/></button><span className="gh-eyebrow">طلب قطعة خاصة</span><h2 id="request-title">ايش تحتاج لسيارتك؟</h2><p className="gh-modal-lead">اختر سيارتك، اكتب القطعة، وأضف صورة إن وجدت.</p><RequestForm onSent={(id)=>router.push(`/requests/${id}`)}/></section></div>}
+    {requestUsed && <div className="gh-modal-backdrop" style={requestOpen ? undefined : { display: "none" }} onMouseDown={e=>{if(e.target===e.currentTarget)setRequestOpen(false)}}><section className="gh-modal" role="dialog" aria-modal="true" aria-labelledby="request-title"><button className="gh-modal-close" onClick={()=>setRequestOpen(false)} aria-label="إغلاق" style={{ width: 44, height: 44 }}><X/></button><span className="gh-eyebrow">طلب قطعة خاصة</span><h2 id="request-title">ايش تحتاج لسيارتك؟</h2><p className="gh-modal-lead">اختر سيارتك، اكتب القطعة، وأضف صورة إن وجدت.</p><RequestForm prefill={prefill} onSent={(id)=>router.push(`/requests/${id}`)}/></section></div>}
   </main>;
 }

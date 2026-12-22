@@ -5,6 +5,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { SiteLogo } from "@/components/garage/site-logo";
 import {
   availabilityLabel,
   priceLabel,
@@ -300,7 +301,7 @@ export function SupplierInbox() {
 
   return (
     <main className="supplier-page" dir="rtl">
-      <header className="supplier-header"><Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><span>غ</span><b>غياري</b></Link></header>
+      <header className="supplier-header"><Link href="/" className="supplier-brand" style={{ minHeight: 44, fontSize: 21, gap: 9, color: "var(--ink)" }}><SiteLogo /></Link></header>
       <h1>طلبات القطع</h1>
       {data && failed && <LoadError onRetry={retry} />}
       {body}
