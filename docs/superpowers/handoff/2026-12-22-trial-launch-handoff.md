@@ -24,6 +24,6 @@ No merge, no push to main, no payments, no paid resources (Supabase branch, AI k
 
 ## Added later on 2026-12-22
 - Pages: `/admin/requests` (fulfil/cancel), `/how-it-works`, `/supplier-guide`.
-- New migration `20261222090000_ghayari_admin_request_status.sql` is NOT applied to live. Until the owner approves applying it, the admin page lists requests but cannot change a status, and `request_contact()` still returns the phone for cancelled requests.
+- Migration `20261222090000_ghayari_admin_request_status.sql` IS APPLIED to live (owner-approved), recorded as `ghayari_admin_request_status` with a different timestamp. Live function bodies match the file. Not yet exercised against live data (no requests or admin exist).
 - `npm audit fix` updated the lockfile (0 vulnerabilities).
 - The trial deployment still runs c1abda9; it does not include these pages.
