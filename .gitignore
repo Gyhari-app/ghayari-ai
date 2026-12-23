@@ -16,6 +16,7 @@ next-env.d.ts
 
 # logs and OS files
 npm-debug.log*
+*.log
 .DS_Store
 
 # Vercel local link
