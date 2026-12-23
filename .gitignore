@@ -1,9 +1,23 @@
-/node_modules
-/.next/
-/out/
+# dependencies
+node_modules/
+
+# Next.js build output and generated types
+.next/
+out/
 next-env.d.ts
+
+# TypeScript incremental build cache
 *.tsbuildinfo
+
+# local env files (secrets); keep examples committed
 .env
-.env*.local
-.DS_Store
+.env.*
+!.env.example
+
+# logs and OS files
+npm-debug.log*
 *.log
+.DS_Store
+
+# Vercel local link
+.vercel
